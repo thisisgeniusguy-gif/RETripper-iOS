@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import SwiftUI
+
+struct SearchView: View {
+    @ObservedObject var nav: Navigator
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    TextField("Place, address or Google Maps link", text: $text)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit { nav.search(text) }
+                    Button("Search") { nav.search(text) }
+                }
+                if nav.searching { ProgressView() }
+                if let message = nav.message { Text(message).foregroundStyle(.orange) }
+                ForEach(nav.results) { place in
+                    Button {
+                        nav.go(to: place)
+                        if nav.message == nil { dismiss() }
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(place.name).font(.headline)
+                            Text(place.detail).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Where to?")
+            .toolbar { Button("Close") { dismiss() } }
+        }
+    }
+}
+
+struct PinView: View {
+    @ObservedObject var link: PodLink
+    @State private var pin = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Enter the 6-digit PIN shown on the Tripper Pod") {
+                    TextField("PIN", text: $pin).keyboardType(.numberPad)
+                    Button("Pair") { link.submit(pin: pin) }.disabled(PodProtocol.pin(pin) == nil)
+                    if link.pinRejected { Text("The Pod rejected that PIN. Try again.").foregroundStyle(.red) }
+                }
+                Section("If the PIN disappeared from the Pod but this screen stayed") {
+                    Button("The Pod accepted it") { link.confirmPairedManually() }
+                }
+                Button("Cancel", role: .cancel) { link.disconnect() }
+            }
+            .navigationTitle("Pair the Pod")
+        }
+        .interactiveDismissDisabled()
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject var driver: PodDriver
+    @ObservedObject var link: PodLink
+    @Environment(\.dismiss) private var dismiss
+
+    @AppStorage("voice") private var voice = true
+    @AppStorage("avoidHighways") private var avoidHighways = true
+    @AppStorage("avoidTolls") private var avoidTolls = false
+    @AppStorage("imperial") private var imperial = false
+    @AppStorage("twelveHour") private var twelveHour = true
+    @AppStorage("leftHandTraffic") private var leftHandTraffic = true
+    @AppStorage("bottomLine") private var bottomLine = "arrival"
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Tripper Pod") {
+                    Text(link.state.rawValue)
+                    if link.state == .idle {
+                        Button("Connect") { link.connect() }
+                    } else {
+                        Button("Disconnect") { link.disconnect() }
+                    }
+                    Button("Forget this Pod", role: .destructive) { link.forget() }
+                    Picker("Bottom line", selection: $bottomLine) {
+                        Text("Arrival time").tag("arrival")
+                        Text("Distance left").tag("remaining")
+                    }
+                    Toggle("12-hour clock", isOn: $twelveHour)
+                        .onChange(of: twelveHour) { driver.sendClock() }
+                }
+                Section("Route") {
+                    Toggle("Voice directions", isOn: $voice)
+                    Toggle("Avoid highways", isOn: $avoidHighways)
+                    Toggle("Avoid tolls", isOn: $avoidTolls)
+                    Toggle("Drive on the left", isOn: $leftHandTraffic)
+                    Toggle("Miles", isOn: $imperial)
+                }
+                Section("Icon tester (parked only)") {
+                    Toggle("Send a test icon", isOn: Binding(
+                        get: { driver.testIcon != nil }, set: { driver.testIcon = $0 ? 0 : nil }))
+                    if let icon = driver.testIcon {
+                        Stepper("Icon 0x" + String(format: "%02X", icon),
+                                value: Binding(get: { icon }, set: { driver.testIcon = $0 }), in: 0...0x45)
+                    }
+                }
+                Section("Pod messages") {
+                    if link.log.isEmpty { Text("Nothing yet").foregroundStyle(.secondary) }
+                    ForEach(Array(link.log.enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.caption.monospaced())
+                    }
+                }
+            }
+            .navigationTitle("Settings")
+            .toolbar { Button("Done") { dismiss() } }
+            .onDisappear { driver.testIcon = nil }
+        }
+    }
+}

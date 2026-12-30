@@ -1,0 +1,178 @@
+import XCTest
+@testable import PodCore
+
+final class PodCoreTests: XCTestCase {
+    // MARK: Protocol (same vectors as the Android tests)
+
+    func testHardwareConfirmedCRCs() {
+        XCTAssertEqual(Array(PodProtocol.pairNew.suffix(2)), [0x50, 0xA7])
+        XCTAssertEqual(Array(PodProtocol.resume.suffix(2)), [0x40, 0x45])
+        XCTAssertEqual(Array(PodProtocol.ping.suffix(2)), [0x45, 0xD9])
+    }
+
+    func testPin() {
+        XCTAssertEqual(Array(PodProtocol.pin("123456")!.prefix(8)), [0x20, 49, 50, 51, 52, 53, 54, 0])
+        XCTAssertNil(PodProtocol.pin("12345"))
+        XCTAssertNil(PodProtocol.pin("12a456"))
+        XCTAssertNil(PodProtocol.pin("१२३४५६"))
+        XCTAssertEqual(PodProtocol.pinReply([0x20, 1]), true)
+        XCTAssertEqual(PodProtocol.pinReply([0x20, 0]), false)
+        XCTAssertNil(PodProtocol.pinReply([0x03, 1]))
+    }
+
+    func testSetTime() {
+        XCTAssertEqual(Array(PodProtocol.setTime(hour: 14, minute: 37, twelveHour: false).prefix(3)), [0x50, 14, 37])
+        XCTAssertEqual(PodProtocol.setTime(hour: 16, minute: 5, twelveHour: true)[1], 0x84)
+        XCTAssertEqual(PodProtocol.setTime(hour: 0, minute: 30, twelveHour: true)[1], 0x4C)
+    }
+
+    func testNavigationFrame() {
+        let f = PodProtocol.navigation(icon: PodIcon.right, meters: 55, imperial: false, nextIcon: PodIcon.straight,
+                                       nextMeters: 220, bottom: .remaining(meters: 15200, imperial: false), night: true)
+        XCTAssertEqual(Array(f.prefix(18)),
+                       [0x10, 0x11, 0x15, 0, 60, 1, 0x21, 0x09, 0, 250, 0x11, 0, 152, 2, 0, 0, 0, 0])
+        XCTAssertEqual(f.count, 20)
+    }
+
+    func testNextTurnHiddenWhenFar() {
+        let f = PodProtocol.navigation(icon: PodIcon.straight, meters: 900, imperial: false, nextIcon: 9,
+                                       nextMeters: 100, bottom: .blank, night: false)
+        XCTAssertEqual(Array(f[7...9]), [0xFF, 0xFF, 0xFF])
+        XCTAssertEqual(Array(f[11...13]), [0xFF, 0xFF, 0xFF])
+    }
+
+    func testDistances() {
+        XCTAssertEqual(PodProtocol.Distance(meters: 85, imperial: false).label, "90 m")
+        XCTAssertEqual(PodProtocol.Distance(meters: 1200, imperial: false).label, "1.2 km")
+        XCTAssertEqual(PodProtocol.Distance(meters: 16093, imperial: true).value, 100)
+    }
+
+    // MARK: Instructions
+
+    func testInstructions() {
+        XCTAssertEqual(ManeuverParser.parse("Turn right onto Left Bank Road")?.kind, .right)
+        XCTAssertEqual(ManeuverParser.parse("Turn left onto Wright Street")?.kind, .left)
+        XCTAssertEqual(ManeuverParser.parse("Slight left onto NH 48")?.kind, .slightLeft)
+        XCTAssertEqual(ManeuverParser.parse("Keep right")?.kind, .keepRight)
+        XCTAssertEqual(ManeuverParser.parse("Make a U-turn")?.kind, .uTurn)
+        XCTAssertEqual(ManeuverParser.parse("The destination is on your right")?.kind, .destination)
+        XCTAssertNil(ManeuverParser.parse("बाएँ मुड़ें"))
+        let r = ManeuverParser.parse("At the roundabout, take the second exit onto MG Road")
+        XCTAssertEqual(r?.kind, .roundabout)
+        XCTAssertEqual(r?.exit, 2)
+        XCTAssertEqual(TurnKind.roundabout.icon(leftHandTraffic: true), 0x0A)
+        XCTAssertEqual(TurnKind.uTurn.icon(leftHandTraffic: true), 0x1A)
+    }
+
+    // MARK: Tracking. North ~1113 m, right turn east ~1050 m, left turn north ~1113 m.
+
+    let a = GeoPoint(lat: 19.20, lon: 72.97), b = GeoPoint(lat: 19.21, lon: 72.97)
+    let c = GeoPoint(lat: 19.21, lon: 72.98), d = GeoPoint(lat: 19.22, lon: 72.98)
+
+    func check(_ route: TrackedRoute, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(route.maneuvers.map(\.kind), [.right, .left, .destination], file: file, line: line)
+        XCTAssertEqual(route.maneuvers[0].along, 1113, accuracy: 3, file: file, line: line)
+        XCTAssertEqual(route.maneuvers[1].along, 2164, accuracy: 5, file: file, line: line)
+    }
+
+    func testInstructionAtStepEnd() {
+        check(TrackedRoute(steps: [
+            RouteStep(instruction: "", points: [a]),
+            RouteStep(instruction: "Turn right onto X", points: [a, b]),
+            RouteStep(instruction: "Turn left onto Y", points: [b, c]),
+            RouteStep(instruction: "Arrive at the destination", points: [c, d])], duration: 300)!)
+    }
+
+    func testInstructionAtStepStart() {
+        check(TrackedRoute(steps: [
+            RouteStep(instruction: "Head north", points: [a, b]),
+            RouteStep(instruction: "Turn right onto X", points: [b, c]),
+            RouteStep(instruction: "Turn left onto Y", points: [c, d]),
+            RouteStep(instruction: "Arrive at the destination", points: [d])], duration: 300)!)
+    }
+
+    func testNonEnglishUsesGeometry() {
+        check(TrackedRoute(steps: [
+            RouteStep(instruction: "", points: [a]),
+            RouteStep(instruction: "दाएँ मुड़ें", points: [a, b]),
+            RouteStep(instruction: "बाएँ मुड़ें", points: [b, c]),
+            RouteStep(instruction: "मंज़िल", points: [c, d])], duration: 300)!)
+    }
+
+    func makeTracker() -> RouteTracker {
+        RouteTracker(route: TrackedRoute(steps: [
+            RouteStep(instruction: "Turn right onto X", points: [a, b]),
+            RouteStep(instruction: "Turn left onto Y", points: [b, c]),
+            RouteStep(instruction: "Arrive at the destination", points: [c, d])], duration: 300)!)
+    }
+
+    func testFullRide() {
+        var t = makeTracker()
+        var seen: [TurnKind] = []
+        var arrived = false
+        var last = Int.max
+        for m in stride(from: 0.0, through: t.route.length, by: 10) {
+            switch t.update(t.route.point(at: m), accuracy: 5) {
+            case .guiding(let g):
+                if seen.last != g.maneuver.kind { seen.append(g.maneuver.kind) }
+                XCTAssertLessThanOrEqual(g.remainingMeters, last)
+                last = g.remainingMeters
+            case .arrived: arrived = true
+            case .offRoute: XCTFail("off route at \(m)")
+            }
+        }
+        XCTAssertEqual(seen, [.right, .left, .destination])
+        XCTAssertTrue(arrived)
+    }
+
+    func testUTurnOnSameRoad() {
+        let mid = GeoPoint(lat: 19.205, lon: 72.97)
+        var t = RouteTracker(route: TrackedRoute(steps: [
+            RouteStep(instruction: "Make a U-turn", points: [a, b]),
+            RouteStep(instruction: "Arrive at the destination", points: [b, mid])], duration: 200)!)
+        var arrivedAt: Double?
+        for m in stride(from: 0.0, through: t.route.length, by: 10) {
+            if case .arrived = t.update(t.route.point(at: m), accuracy: 5, course: m < 1113 ? 0 : 180), arrivedAt == nil {
+                arrivedAt = m
+            }
+        }
+        XCTAssertEqual(arrivedAt ?? 0, t.route.length - 25, accuracy: 12)
+    }
+
+    func testOffRouteNeedsSeveralFixes() {
+        var t = makeTracker()
+        _ = t.update(a, accuracy: 5)
+        let away = GeoPoint(lat: 19.205, lon: 72.96)
+        for i in 1...4 {
+            let s = t.update(away, accuracy: 5)
+            if case .offRoute = s { XCTAssertEqual(i, 4) } else { XCTAssertLessThan(i, 4) }
+        }
+    }
+
+    func testDegenerateRoute() {
+        XCTAssertNil(TrackedRoute(steps: [RouteStep(instruction: "", points: [a, a])], duration: 1))
+        XCTAssertNil(TrackedRoute(steps: [], duration: 1))
+    }
+
+    // MARK: Helpers
+
+    func testNight() {
+        let thane = GeoPoint(lat: 19.2183, lon: 72.9781)
+        let iso = ISO8601DateFormatter()
+        // Sunset in Thane on 30 Dec is a little after 18:00 IST.
+        XCTAssertFalse(Sun.isNight(at: thane, date: iso.date(from: "2026-12-30T17:45:00+05:30")!))
+        XCTAssertTrue(Sun.isNight(at: thane, date: iso.date(from: "2026-12-30T18:30:00+05:30")!))
+        XCTAssertTrue(Sun.isNight(at: thane, date: iso.date(from: "2026-12-30T06:45:00+05:30")!))
+        XCTAssertFalse(Sun.isNight(at: thane, date: iso.date(from: "2026-12-30T07:30:00+05:30")!))
+    }
+
+    func testMapLinks() {
+        let p = GeoPoint(lat: 15.4909, lon: 73.8278)
+        XCTAssertEqual(MapLink.coordinates(in: "15.4909, 73.8278"), p)
+        XCTAssertEqual(MapLink.coordinates(in: "https://www.google.com/maps/place/X/@15.1,73.1,17z/data=!3d15.4909!4d73.8278"), p)
+        XCTAssertEqual(MapLink.coordinates(in: "https://www.google.com/maps?q=15.4909,73.8278"), p)
+        XCTAssertNil(MapLink.coordinates(in: "Panjim, Goa"))
+        XCTAssertTrue(MapLink.isGoogle(URL(string: "https://maps.app.goo.gl/abc")!))
+        XCTAssertFalse(MapLink.isGoogle(URL(string: "https://google.com.evil.in/maps")!))
+    }
+}

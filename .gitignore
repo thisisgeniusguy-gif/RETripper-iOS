@@ -1,0 +1,7 @@
+.build/
+build/
+Payload/
+*.ipa
+xcuserdata/
+.DS_Store
+*:Zone.Identifier
