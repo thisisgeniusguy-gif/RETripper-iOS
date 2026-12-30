@@ -233,18 +233,11 @@ struct SettingsView: View {
     }
 
     private var credit: some View {
-        VStack(spacing: 6) {
-            (Text("Made with ") + Text(Image(systemName: "heart.fill")).foregroundStyle(Theme.love)
-                + Text(" by Aditya Deshmukh"))
-                .font(.system(size: 16, weight: .semibold))
-                .accessibilityLabel("Made with love by Aditya Deshmukh")
-            Text("Version \(version). Based on Cruizer by neo.").font(.system(size: 14)).foregroundStyle(Theme.dim)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        (Text("Made with ") + Text(Image(systemName: "heart.fill")).foregroundStyle(Theme.love)
+            + Text(" by Aditya Deshmukh"))
+            .font(.system(size: 16, weight: .semibold))
+            .accessibilityLabel("Made with love by Aditya Deshmukh")
+            .frame(maxWidth: .infinity)
     }
 }
 
@@ -300,12 +293,21 @@ struct AdvancedView: View {
                 }
             }
             .listRowBackground(Theme.card)
-            Section { Button("Forget this Pod", role: .destructive) { link.forget() } }.listRowBackground(Theme.card)
+            Section {
+                Button("Forget this Pod", role: .destructive) { link.forget() }
+            } footer: {
+                Text("Version \(version). Based on Cruizer by neo.")
+            }
+            .listRowBackground(Theme.card)
         }
         .scrollContentBackground(.hidden)
         .background(Theme.panel)
         .navigationTitle("Advanced")
         .toolbar(.visible, for: .navigationBar)
         .onDisappear { driver.testIcon = nil }
+    }
+
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 }
