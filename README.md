@@ -3,18 +3,22 @@
 An unofficial iPhone app for the Royal Enfield **Tripper Pod**: a full map on the phone and turn arrows on the Pod.
 It is an iOS version of [RE_tripper](https://github.com/gabrieland2-ops/RE_tripper), based on Cruizer by neo.
 
-**Status:** version 1.0 connected to a real Pod. The features added in 1.1 have not been checked on one yet.
+**Status:** versions 1.0 and 1.1 build in Xcode, and 1.0 was confirmed on a real Pod. Version 1.3 has passed the
+logic tests but has not been checked on a Pod yet.
 
 ## Features
 
-- Full-screen map with the next turn, speed and arrival time. The fourth button switches to a side panel.
+- Full-screen map with large turn directions, speed and arrival time, upright or sideways.
+- Wrong-turn and wrong-way warnings on the phone, by voice and as Pod icons.
+- Bends in the road on the Pod, as well as junctions.
 - Ride stats: time, distance, average and top speed, and a fuel estimate for the chosen bike.
-- Several bikes, each with its own Pod.
+- Several bikes, each with its own Pod. Recent destinations, kept on the phone.
 - Pod bottom line: arrival time, distance left, or alternating. Day or night screen, automatic or fixed.
 - Incoming calls on the Pod. Once you answer, directions come back.
-- Experimental, off by default: roundabout exit icons, and showing the following turn earlier.
+- Road or satellite map, with day and night colours.
+- Settings > Advanced: simulated ride, wrong-turn test, icon tester and experimental options.
 
-The Pod draws its own icons and cannot show a map.
+The Pod draws its own icons and cannot show a map or text.
 
 ## What differs from the Android app
 
@@ -43,11 +47,11 @@ With a free Apple ID the app stops opening after 7 days until you install it aga
 1. Force-quit the Royal Enfield app. The Pod accepts one phone at a time.
 2. Open this app, allow Bluetooth and Location, then turn the ignition on. The Pod is only findable for about 30 seconds.
 3. Type the 6-digit PIN from the Pod.
-4. Search for a place, start the route and press play to simulate the ride. Compare the Pod with the phone.
-5. If a turn icon looks wrong, try codes in Settings > Icon tester.
+4. Search for a place, start the route, then tap Pod > Advanced > Simulate this ride. Compare the Pod with the phone.
+5. If a turn icon looks wrong, try codes in Settings > Advanced > Send a test icon.
 
-If it connects but shows nothing, use Settings > Forget this Pod, then Connect to pair again.
-Settings > Pod messages shows what the Pod sends back.
+If it connects but shows nothing, use Settings > Advanced > Forget this Pod, then Connect to pair again.
+Settings > Advanced > Pod messages shows what the Pod sends back.
 
 ## Riding
 

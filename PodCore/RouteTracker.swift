@@ -39,6 +39,17 @@ struct Maneuver {
     }
 }
 
+/// A bend in the road itself, not a junction.
+struct Curve: Equatable {
+    let along: Double
+    let angle: Double // degrees, right positive
+
+    var icon: Int {
+        abs(angle) < 70 ? (angle < 0 ? PodIcon.slightLeft : PodIcon.slightRight)
+                        : (angle < 0 ? PodIcon.left : PodIcon.right)
+    }
+}
+
 /// A route flattened to one line, with every maneuver placed on it.
 struct TrackedRoute {
     let points: [GeoPoint]
@@ -91,6 +102,24 @@ struct TrackedRoute {
 
     func point(at along: Double) -> GeoPoint { TrackedRoute.point(points, cumulative, at: along) }
 
+    /// First real bend between two points of the route, ignoring those that belong to a junction.
+    func curve(from start: Double, to end: Double) -> Curve? {
+        // Fixed 10 m grid, so the answer doesn't flicker as the bike moves.
+        var at = (max(start, 0) / 10).rounded(.up) * 10
+        var best: Curve?
+        while at <= min(end, length - 30) || best != nil {
+            let angle = at < length - 1 ? TrackedRoute.bend(points, cumulative, at: at) : 0
+            if abs(angle) >= 35, best.map({ $0.angle * angle > 0 }) ?? true {
+                if abs(angle) > abs(best?.angle ?? 0) { best = Curve(along: at, angle: angle) }
+            } else if let found = best {
+                if !maneuvers.contains(where: { abs($0.along - found.along) < 60 }) { return found }
+                best = nil
+            }
+            at += 10
+        }
+        return nil
+    }
+
     private static func side(_ k: TurnKind) -> Double? {
         switch k {
         case .left, .slightLeft, .sharpLeft: return -1
@@ -101,7 +130,9 @@ struct TrackedRoute {
 
     private static func point(_ pts: [GeoPoint], _ cum: [Double], at along: Double) -> GeoPoint {
         let a = min(max(along, 0), cum.last ?? 0)
-        guard let i = cum.firstIndex(where: { $0 >= a }), i > 0 else { return pts[0] }
+        var low = 0, i = cum.count - 1 // first index with cum[i] >= a
+        while low < i { let mid = (low + i) / 2; if cum[mid] >= a { i = mid } else { low = mid + 1 } }
+        guard i > 0 else { return pts[0] }
         let span = cum[i] - cum[i - 1]
         let t = span > 0 ? (a - cum[i - 1]) / span : 0
         return GeoPoint(lat: pts[i - 1].lat + (pts[i].lat - pts[i - 1].lat) * t,
@@ -126,6 +157,9 @@ struct Guidance {
     let nextMeters: Int?
     let remainingMeters: Int
     let remainingSeconds: Double
+    let curve: Curve?
+    let curveMeters: Int?
+    let wrongWay: Bool
 }
 
 /// Follows GPS fixes along a route.
@@ -139,6 +173,7 @@ struct RouteTracker {
     let route: TrackedRoute
     private(set) var progress = 0.0
     private var strayFixes = 0
+    private var backwardFixes = 0
     private var started = false
 
     init(route: TrackedRoute) { self.route = route }
@@ -147,7 +182,7 @@ struct RouteTracker {
     mutating func update(_ p: GeoPoint, accuracy: Double, course: Double? = nil) -> Status {
         // Searching only near the last position keeps loops and parallel lanes from jumping ahead.
         let window = started ? (progress - 100)...(progress + 1000) : 0...2000
-        var best = (score: Double.infinity, offset: Double.infinity, along: progress)
+        var best = (score: Double.infinity, offset: Double.infinity, along: progress, bearing: 0.0)
         for i in 1..<route.points.count {
             guard route.cumulative[i] >= window.lowerBound, route.cumulative[i - 1] <= window.upperBound else { continue }
             let a = route.points[i - 1]
@@ -158,28 +193,40 @@ struct RouteTracker {
             let offset = (dx * dx + dy * dy).squareRoot()
             // After a U-turn both directions share a road, so prefer the one being ridden.
             var score = offset
-            if let course, cos((a.bearing(to: route.points[i]) - course) * .pi / 180) < -0.2 { score += 40 }
+            let bearing = a.bearing(to: route.points[i])
+            if let course, agreement(bearing, course) < -0.2 { score += 40 }
             if score < best.score {
-                best = (score, offset, route.cumulative[i - 1] + (route.cumulative[i] - route.cumulative[i - 1]) * t)
+                best = (score, offset, route.cumulative[i - 1] + (route.cumulative[i] - route.cumulative[i - 1]) * t, bearing)
             }
         }
-        if best.offset > max(50, accuracy * 1.5) {
-            strayFixes += 1
+        // Leaving the line in a different direction from the road ahead is a wrong turn, so react
+        // sooner than for a plain GPS wobble.
+        let ahead = route.point(at: best.along).bearing(to: route.point(at: best.along + 20))
+        let diverging = course.map { agreement(ahead, $0) < 0.7 } ?? false
+        if best.offset > max(50, accuracy * 1.5) || (diverging && best.offset > max(25, accuracy)) {
+            strayFixes += diverging ? 2 : 1
             if strayFixes >= 4 { return .offRoute }
         } else {
             strayFixes = 0
             started = true
             progress = best.along
         }
+        if let course { backwardFixes = agreement(best.bearing, course) < -0.5 ? backwardFixes + 1 : 0 }
         let remaining = route.length - progress
         if started, remaining < 25 { return .arrived }
 
         let i = route.maneuvers.firstIndex { $0.along > progress + 5 } ?? route.maneuvers.count - 1
         let now = route.maneuvers[i]
         let next = i + 1 < route.maneuvers.count ? route.maneuvers[i + 1] : nil
+        let curve = route.curve(from: progress, to: min(progress + 200, now.along - 60))
         return .guiding(Guidance(
             maneuver: now, meters: Int(now.along - progress),
             next: next, nextMeters: next.map { Int($0.along - now.along) },
-            remainingMeters: Int(remaining), remainingSeconds: route.duration * remaining / route.length))
+            remainingMeters: Int(remaining), remainingSeconds: route.duration * remaining / route.length,
+            curve: curve, curveMeters: curve.map { Int($0.along - progress) },
+            wrongWay: backwardFixes >= 3))
     }
+
+    /// 1 = same direction, 0 = at right angles, -1 = opposite.
+    private func agreement(_ a: Double, _ b: Double) -> Double { cos((a - b) * .pi / 180) }
 }

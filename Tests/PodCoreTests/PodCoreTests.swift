@@ -208,6 +208,74 @@ final class PodCoreTests: XCTestCase {
         XCTAssertEqual(arrivedAt ?? 0, t.route.length - 25, accuracy: 12)
     }
 
+    func testCurveIsFoundButJunctionIsNot() {
+        // A bend 1113 m in with no instruction, then an instructed left at the next corner.
+        var t = RouteTracker(route: TrackedRoute(steps: [
+            RouteStep(instruction: "Turn left onto Y", points: [a, b, c]),
+            RouteStep(instruction: "Arrive at the destination", points: [c, d])], duration: 300)!)
+        var curves: [Curve] = []
+        for m in stride(from: 0.0, through: t.route.length, by: 10) {
+            guard case .guiding(let g) = t.update(t.route.point(at: m), accuracy: 5) else { continue }
+            if let c = g.curve {
+                XCTAssertGreaterThanOrEqual(g.curveMeters!, 0)
+                XCTAssertLessThanOrEqual(g.curveMeters!, 200)
+                if curves.last != c { curves.append(c) }
+            }
+        }
+        XCTAssertFalse(curves.isEmpty)
+        for c in curves {
+            XCTAssertEqual(c.along, 1113, accuracy: 25)
+            XCTAssertGreaterThan(c.angle, 0)
+        }
+    }
+
+    func testMissedTurnIsCaughtQuickly() {
+        var t = makeTracker()
+        for m in stride(from: 900.0, through: 1113, by: 12.5) { _ = t.update(t.route.point(at: m), accuracy: 5, course: 0) }
+        // Rides straight on instead of turning right.
+        var caughtAt: Double?
+        for m in stride(from: 12.5, through: 200, by: 12.5) where caughtAt == nil {
+            let p = GeoPoint(lat: 19.21 + m / 111_320, lon: 72.97)
+            if case .offRoute = t.update(p, accuracy: 5, course: 0) { caughtAt = m }
+        }
+        XCTAssertLessThanOrEqual(caughtAt ?? 999, 60)
+    }
+
+    func testRidingBackwardsIsWrongWay() {
+        var t = makeTracker()
+        var flags: [Bool] = []
+        for m in stride(from: 800.0, through: 700, by: -12.5) {
+            if case .guiding(let g) = t.update(t.route.point(at: m), accuracy: 5, course: 180) { flags.append(g.wrongWay) }
+        }
+        XCTAssertEqual(Array(flags.prefix(3)), [false, false, true])
+        XCTAssertEqual(flags.last, true)
+        if case .guiding(let g) = t.update(t.route.point(at: 710), accuracy: 5, course: 0) { XCTAssertFalse(g.wrongWay) }
+    }
+
+    func testCorrectRideNeverWarns() {
+        var t = makeTracker()
+        for m in stride(from: 0.0, through: t.route.length - 30, by: 12.5) {
+            let p = t.route.point(at: m)
+            // 12 m of sideways GPS error.
+            let noisy = GeoPoint(lat: p.lat + 8 / 111_320, lon: p.lon + 9 / 105_000)
+            let course = p.bearing(to: t.route.point(at: m + 8))
+            guard case .guiding(let g) = t.update(noisy, accuracy: 10, course: course) else { return XCTFail("off route at \(m)") }
+            XCTAssertFalse(g.wrongWay)
+        }
+    }
+
+    func testShortText() {
+        XCTAssertEqual(ManeuverParser.shortText("Turn left onto MG Road"), "MG Road")
+        XCTAssertEqual(ManeuverParser.shortText("Keep right toward Panaji"), "Panaji")
+        XCTAssertEqual(ManeuverParser.shortText("Make a U-turn"), "Make a U-turn")
+        XCTAssertEqual(ManeuverParser.shortText("बाएँ मुड़ें"), "बाएँ मुड़ें")
+    }
+
+    func testStraightRoadHasNoCurves() {
+        let r = TrackedRoute(steps: [RouteStep(instruction: "Go", points: [a, b])], duration: 60)!
+        XCTAssertNil(r.curve(from: 0, to: r.length))
+    }
+
     func testOffRouteNeedsSeveralFixes() {
         var t = makeTracker()
         _ = t.update(a, accuracy: 5)

@@ -83,6 +83,17 @@ enum ManeuverParser {
         return (left ? .left : .right, nil)
     }
 
+    /// The short text for the screen: the road being joined, since the arrow already shows the turn.
+    static func shortText(_ instruction: String) -> String {
+        for separator in [" onto ", " toward ", " towards "] {
+            if let r = instruction.range(of: separator, options: .caseInsensitive) {
+                let road = instruction[r.upperBound...].trimmingCharacters(in: .whitespaces)
+                if !road.isEmpty { return road }
+            }
+        }
+        return instruction
+    }
+
     /// Signed bend in degrees, right positive.
     static func kind(forAngle a: Double) -> TurnKind {
         switch abs(a) {

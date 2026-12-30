@@ -22,6 +22,17 @@ final class Navigator: NSObject, ObservableObject {
         let point: GeoPoint
     }
 
+    /// A destination used before, kept on the phone.
+    struct Recent: Codable, Identifiable, Equatable {
+        let name: String
+        let detail: String
+        let lat: Double
+        let lon: Double
+        var id: String { "\(name) \(lat) \(lon)" }
+    }
+
+    enum Alert { case wrongTurn, wrongWay }
+
     enum Phase { case idle, routing, guiding, arrived }
 
     @Published private(set) var phase = Phase.idle
@@ -33,12 +44,14 @@ final class Navigator: NSObject, ObservableObject {
     @Published private(set) var rerouting = false
     /// The current ride, or the last one until a new route starts.
     @Published private(set) var ride: RideStats?
+    @Published private(set) var alert: Alert?
     @Published private(set) var position: GeoPoint?
     @Published private(set) var course = 0.0
     @Published private(set) var speed = 0.0 // m/s
     @Published private(set) var simulating = false
     @Published private(set) var locationDenied = false
     @Published var message: String?
+    @Published private(set) var recents: [Recent] = []
 
     private let manager = CLLocationManager()
     private let voice = AVSpeechSynthesizer()
@@ -47,11 +60,15 @@ final class Navigator: NSObject, ObservableObject {
     private var spoken: Set<String> = []
     private var lastReroute = Date.distantPast
     private var routeRequest = 0
+    private var offRoute = false
+    private var alertStart = Date.distantPast
+    private var detouring = false
 
     private var defaults: UserDefaults { .standard }
 
     override init() {
         super.init()
+        recents = defaults.data(forKey: "recents").flatMap { try? JSONDecoder().decode([Recent].self, from: $0) } ?? []
         manager.delegate = self
         voice.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
@@ -136,9 +153,27 @@ final class Navigator: NSObject, ObservableObject {
         stop()
         destination = place
         results = []
+        remember(place)
         phase = .routing
         calculate()
     }
+
+    func go(to recent: Recent) {
+        go(to: Place(name: recent.name, detail: recent.detail, point: GeoPoint(lat: recent.lat, lon: recent.lon)))
+    }
+
+    private func remember(_ place: Place) {
+        let new = Recent(name: place.name, detail: place.detail, lat: place.point.lat, lon: place.point.lon)
+        recents = Array(([new] + recents.filter { $0 != new }).prefix(5))
+        defaults.set(try? JSONEncoder().encode(recents), forKey: "recents")
+    }
+
+    func clearRecents() {
+        recents = []
+        defaults.removeObject(forKey: "recents")
+    }
+
+    func silence() { voice.stopSpeaking(at: .immediate) }
 
     private func calculate() {
         guard let from = position, let place = destination else { return }
@@ -160,6 +195,10 @@ final class Navigator: NSObject, ObservableObject {
                 if self.phase == .routing { self.stop() }
                 return
             }
+            let corrected = self.alert == .wrongTurn
+            self.message = nil
+            self.offRoute = false
+            self.detouring = false
             self.route = route
             self.tracker = RouteTracker(route: route)
             self.simulated = 0
@@ -168,7 +207,10 @@ final class Navigator: NSObject, ObservableObject {
             self.phase = .guiding
             // Keeps GPS and the Pod link alive with the phone locked in a pocket.
             if !self.simulating { self.manager.allowsBackgroundLocationUpdates = true }
-            self.follow(from, accuracy: 20, course: nil)
+            self.follow(self.position ?? from, accuracy: 20, course: nil)
+            if corrected, let g = self.guidance {
+                self.say("New route. In \(self.spokenDistance(g.meters)), \(g.maneuver.instruction)")
+            }
         }
     }
 
@@ -188,6 +230,9 @@ final class Navigator: NSObject, ObservableObject {
         guidance = nil
         destination = nil
         rerouting = false
+        alert = nil
+        offRoute = false
+        detouring = false
         simulating = false
         manager.allowsBackgroundLocationUpdates = false
         voice.stopSpeaking(at: .immediate)
@@ -197,9 +242,24 @@ final class Navigator: NSObject, ObservableObject {
         guard phase == .guiding, let status = tracker?.update(p, accuracy: accuracy, course: course) else { return }
         switch status {
         case .guiding(let g):
+            offRoute = false
             guidance = g
-            announce(g)
+            if g.wrongWay {
+                if alert != .wrongWay {
+                    alert = .wrongWay
+                    say("Wrong way. Turn around when it is safe and legal.")
+                }
+            } else {
+                if alert == .wrongWay { alert = nil }
+                announce(g)
+            }
         case .offRoute:
+            offRoute = true
+            if alert != .wrongTurn {
+                alert = .wrongTurn
+                alertStart = Date()
+                say("Wrong turn. Finding the way back.")
+            }
             guard !rerouting, Date().timeIntervalSince(lastReroute) > 10 else { return }
             lastReroute = Date()
             rerouting = true
@@ -208,6 +268,7 @@ final class Navigator: NSObject, ObservableObject {
             say("You have arrived")
             ride?.finish(at: Date())
             guidance = nil
+            alert = nil
             simulating = false
             phase = .arrived
             manager.allowsBackgroundLocationUpdates = false
@@ -220,12 +281,30 @@ final class Navigator: NSObject, ObservableObject {
         guard phase == .guiding, let tracker else { return }
         simulating.toggle()
         simulated = tracker.progress
+        detouring = false
+    }
+
+    /// Makes the simulated bike leave the route at a right angle.
+    func simulateWrongTurn() {
+        if simulating, alert == nil { detouring = true }
     }
 
     /// Called every second.
     func tick() {
+        // Keep the warning up long enough to be noticed, even if the new route arrives at once.
+        if alert == .wrongTurn, !offRoute, !rerouting, Date().timeIntervalSince(alertStart) > 4 { alert = nil }
         guard simulating, phase == .guiding, let route else { return }
         speed = 12.5 // 45 km/h
+        if detouring, let here = position {
+            let onRoute = route.point(at: simulated).bearing(to: route.point(at: simulated + 10))
+            course = (onRoute + 90).truncatingRemainder(dividingBy: 360)
+            let r = course * .pi / 180
+            let moved = GeoPoint(lat: here.lat + speed * cos(r) / 111_320,
+                                 lon: here.lon + speed * sin(r) / (111_320 * cos(here.lat * .pi / 180)))
+            position = moved
+            follow(moved, accuracy: 5, course: course)
+            return
+        }
         simulated = min(simulated + speed, route.length)
         let here = route.point(at: simulated)
         let ahead = route.point(at: simulated + 10)
@@ -241,8 +320,11 @@ final class Navigator: NSObject, ObservableObject {
         let lead = max(200, Int(speed * 15))
         let stage = g.meters <= max(40, Int(speed * 4)) ? "now" : g.meters <= lead ? "soon" : ""
         guard !stage.isEmpty, spoken.insert("\(Int(g.maneuver.along))\(stage)").inserted else { return }
-        let distance = PodProtocol.Distance(meters: g.meters, imperial: defaults.bool(forKey: "imperial"))
-        say(stage == "now" ? g.maneuver.instruction : "In \(distance.label), \(g.maneuver.instruction)")
+        say(stage == "now" ? g.maneuver.instruction : "In \(spokenDistance(g.meters)), \(g.maneuver.instruction)")
+    }
+
+    private func spokenDistance(_ meters: Int) -> String {
+        PodProtocol.Distance(meters: meters, imperial: defaults.bool(forKey: "imperial")).label
     }
 
     private func say(_ text: String) {

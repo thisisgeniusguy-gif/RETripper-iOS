@@ -27,8 +27,11 @@ struct RETripperApp: App {
             Task { try? await Task.sleep(for: .seconds(1)); demo() }
             return
         }
+        guard UserDefaults.standard.string(forKey: "screen") == nil else { return }
         driver.nav.go(to: .init(name: "Demo", detail: "", point: GeoPoint(lat: 19.1860, lon: 72.9756)))
         Task { try? await Task.sleep(for: .seconds(10)); driver.nav.toggleSimulation() }
+        guard UserDefaults.standard.bool(forKey: "wrongTurn") else { return }
+        Task { try? await Task.sleep(for: .seconds(20)); driver.nav.simulateWrongTurn() }
     }
     #endif
 }

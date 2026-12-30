@@ -22,12 +22,17 @@ jobs:
           xcrun simctl privacy "$ID" grant location "$APP"
           xcrun simctl location "$ID" set 19.2183,72.9781
           mkdir shots
-          xcrun simctl launch "$ID" "$APP" -demo YES
-          sleep 45
-          xcrun simctl io "$ID" screenshot shots/full-map.png
-          xcrun simctl launch --terminate-running-process "$ID" "$APP" -demo YES -fullMap NO
-          sleep 30
-          xcrun simctl io "$ID" screenshot shots/panel.png
+          shot() { # name, seconds to wait, launch arguments
+            xcrun simctl launch --terminate-running-process "$ID" "$APP" -demo YES "${@:3}"
+            sleep "$2"
+            xcrun simctl io "$ID" screenshot "shots/$1.png"
+          }
+          shot search 20 -screen search
+          shot home 15 -screen none
+          shot settings 10 -screen settings
+          shot ride 10 -screen ride
+          shot riding 40
+          shot wrong-turn 24 -wrongTurn YES
           xcrun simctl spawn "$ID" launchctl list | grep "$APP"
       - uses: actions/upload-artifact@v4
         with:

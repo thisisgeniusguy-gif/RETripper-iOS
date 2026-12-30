@@ -24,7 +24,7 @@ final class PodDriver: ObservableObject {
         garage = Garage(pairedPod: link.savedID)
         defaults.register(defaults: ["voice": true, "avoidHighways": true, "twelveHour": true,
                                      "leftHandTraffic": true, "bottomLine": "arrival", "cycleSeconds": 5,
-                                     "nightMode": "auto", "callAlert": true])
+                                     "nightMode": "auto", "callAlert": true, "curves": true])
         garage.onSelect = { [weak self] in self?.link.use(pod: $0) }
         link.onPodChanged = { [weak self] in self?.garage.setPod($0) }
         link.onReady = { [weak self] in
@@ -46,9 +46,12 @@ final class PodDriver: ObservableObject {
         switch defaults.string(forKey: "nightMode") {
         case "day": return false
         case "night": return true
-        default: return nav.position.map { Sun.isNight(at: $0, date: Date()) } ?? false
+        default: return sunIsDown
         }
     }
+
+    /// For the phone map, which has its own day and night setting.
+    var sunIsDown: Bool { nav.position.map { Sun.isNight(at: $0, date: Date()) } ?? false }
 
     func bottomLine(_ g: Guidance) -> PodProtocol.Bottom {
         let mode = defaults.string(forKey: "bottomLine")
@@ -93,13 +96,25 @@ final class PodDriver: ObservableObject {
                                              nextMeters: nil, bottom: .blank, night: isNight))
         case .guiding:
             arrivalShown = false
-            if nav.rerouting {
+            if nav.alert == .wrongTurn || nav.rerouting {
                 link.send(PodProtocol.status(icon: PodIcon.reroute, night: isNight))
+            } else if nav.alert == .wrongWay {
+                // No distance: the rider decides where turning is safe.
+                let left = defaults.bool(forKey: "leftHandTraffic")
+                link.send(PodProtocol.status(icon: TurnKind.uTurn.icon(leftHandTraffic: left), night: isNight))
             } else if !splashShown {
                 splashShown = true
                 link.send(PodProtocol.status(icon: PodIcon.routeStarted, night: isNight))
             } else if let g = nav.guidance {
                 let left = defaults.bool(forKey: "leftHandTraffic"), exits = defaults.bool(forKey: "exitIcons")
+                if defaults.bool(forKey: "curves"), let curve = g.curve, let meters = g.curveMeters {
+                    // Show the bend, with the real turn as the small "then" arrow.
+                    link.send(PodProtocol.navigation(
+                        icon: curve.icon, meters: meters, imperial: imperial,
+                        nextIcon: g.maneuver.icon(leftHandTraffic: left, exitIcons: exits), nextMeters: g.meters - meters,
+                        bottom: bottomLine(g), night: isNight))
+                    return
+                }
                 link.send(PodProtocol.navigation(
                     icon: g.maneuver.icon(leftHandTraffic: left, exitIcons: exits), meters: g.meters, imperial: imperial,
                     nextIcon: g.next?.icon(leftHandTraffic: left, exitIcons: exits), nextMeters: g.nextMeters,

@@ -90,7 +90,7 @@ enum BikeModel: String, Codable, CaseIterable {
 struct Bike: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
-    var model = BikeModel.meteor350
+    var model = BikeModel.hunter350
     var customKmpl = BikeModel.custom.kmpl
     /// The Pod paired with this bike.
     var podID: UUID?
