@@ -71,6 +71,11 @@ struct SettingsView: View {
     @AppStorage("twelveHour") private var twelveHour = true
     @AppStorage("leftHandTraffic") private var leftHandTraffic = true
     @AppStorage("bottomLine") private var bottomLine = "arrival"
+    @AppStorage("cycleSeconds") private var cycleSeconds = 5
+    @AppStorage("nightMode") private var nightMode = "auto"
+    @AppStorage("callAlert") private var callAlert = true
+    @AppStorage("exitIcons") private var exitIcons = false
+    @AppStorage("nextEarly") private var nextEarly = false
 
     var body: some View {
         NavigationStack {
@@ -86,7 +91,17 @@ struct SettingsView: View {
                     Picker("Bottom line", selection: $bottomLine) {
                         Text("Arrival time").tag("arrival")
                         Text("Distance left").tag("remaining")
+                        Text("Alternate").tag("cycle")
                     }
+                    if bottomLine == "cycle" {
+                        Stepper("Change every \(cycleSeconds) s", value: $cycleSeconds, in: 2...30)
+                    }
+                    Picker("Pod screen", selection: $nightMode) {
+                        Text("Day and night").tag("auto")
+                        Text("Always day").tag("day")
+                        Text("Always night").tag("night")
+                    }
+                    Toggle("Show incoming calls", isOn: $callAlert)
                     Toggle("12-hour clock", isOn: $twelveHour)
                         .onChange(of: twelveHour) { driver.sendClock() }
                 }
@@ -96,6 +111,17 @@ struct SettingsView: View {
                     Toggle("Avoid tolls", isOn: $avoidTolls)
                     Toggle("Drive on the left", isOn: $leftHandTraffic)
                     Toggle("Miles", isOn: $imperial)
+                }
+                Section {
+                    Toggle("Roundabout exit icons", isOn: $exitIcons)
+                    Toggle("Show the following turn earlier", isOn: $nextEarly)
+                } header: {
+                    Text("Experimental")
+                } footer: {
+                    Text("Check icons 0x32 to 0x3A in the icon tester first. They may be drawn for driving on the right.")
+                }
+                Section("Bikes") {
+                    NavigationLink(driver.garage.active.name) { BikesView(garage: driver.garage) }
                 }
                 Section("Icon tester (parked only)") {
                     Toggle("Send a test icon", isOn: Binding(

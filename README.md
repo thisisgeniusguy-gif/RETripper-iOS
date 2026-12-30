@@ -3,14 +3,24 @@
 An unofficial iPhone app for the Royal Enfield **Tripper Pod**: a full map on the phone and turn arrows on the Pod.
 It is an iOS version of [RE_tripper](https://github.com/gabrieland2-ops/RE_tripper), based on Cruizer by neo.
 
-**Status: untested on a real Pod.** It has not yet been compiled with Xcode either. The protocol and route logic
-have automated tests that pass; the Bluetooth, map and screen code has only been type-checked against stand-ins.
+**Status:** version 1.0 connected to a real Pod. The features added in 1.1 have not been checked on one yet.
+
+## Features
+
+- Full-screen map with the next turn, speed and arrival time. The fourth button switches to a side panel.
+- Ride stats: time, distance, average and top speed, and a fuel estimate for the chosen bike.
+- Several bikes, each with its own Pod.
+- Pod bottom line: arrival time, distance left, or alternating. Day or night screen, automatic or fixed.
+- Incoming calls on the Pod. Once you answer, directions come back.
+- Experimental, off by default: roundabout exit icons, and showing the following turn earlier.
+
+The Pod draws its own icons and cannot show a map.
 
 ## What differs from the Android app
 
 - iOS doesn't let apps read Google Maps notifications, so this app plans its own routes with Apple Maps.
 - Paste a Google Maps link to use it as the destination. The route is still Apple's.
-- Speed cameras, fuel log and call overlay are not included.
+- Speed cameras and the fuel log are not included.
 
 ## Install with a Mac
 

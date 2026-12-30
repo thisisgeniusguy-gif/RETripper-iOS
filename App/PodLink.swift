@@ -23,6 +23,8 @@ final class PodLink: NSObject, ObservableObject {
 
     /// Called once the Pod is paired and ready for the clock.
     var onReady: (() -> Void)?
+    /// Called when a Pod is paired, or with nil when it is forgotten.
+    var onPodChanged: ((UUID?) -> Void)?
 
     private let serviceID = CBUUID(string: PodProtocol.serviceUUID)
     private let characteristicID = CBUUID(string: PodProtocol.characteristicUUID)
@@ -35,7 +37,7 @@ final class PodLink: NSObject, ObservableObject {
     private var queue: [[UInt8]] = []
     private var wanted = false
 
-    private var savedID: UUID? {
+    private(set) var savedID: UUID? {
         get { UserDefaults.standard.string(forKey: savedKey).flatMap(UUID.init(uuidString:)) }
         set { UserDefaults.standard.set(newValue?.uuidString, forKey: savedKey) }
     }
@@ -63,7 +65,17 @@ final class PodLink: NSObject, ObservableObject {
 
     func forget() {
         savedID = nil
+        onPodChanged?(nil)
         disconnect()
+    }
+
+    /// Switches to another bike's Pod, or looks for a new one if `id` is nil.
+    func use(pod id: UUID?) {
+        guard id != savedID || id == nil else { return }
+        let reconnect = wanted
+        disconnect()
+        savedID = id
+        if reconnect { connect() }
     }
 
     func submit(pin: String) {
@@ -120,6 +132,7 @@ final class PodLink: NSObject, ObservableObject {
 
     private func paired() {
         savedID = pod?.identifier
+        onPodChanged?(savedID)
         awaitingPin = false
         pinRejected = false
         onReady?()

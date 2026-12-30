@@ -7,6 +7,8 @@ import Foundation
 final class PodDriver: ObservableObject {
     let link = PodLink()
     let nav = Navigator()
+    let garage: Garage
+    private let calls = CallWatcher()
 
     /// Icon code being tried from the Settings screen, if any.
     @Published var testIcon: Int?
@@ -19,8 +21,12 @@ final class PodDriver: ObservableObject {
     private var defaults: UserDefaults { .standard }
 
     init() {
+        garage = Garage(pairedPod: link.savedID)
         defaults.register(defaults: ["voice": true, "avoidHighways": true, "twelveHour": true,
-                                     "leftHandTraffic": true, "bottomLine": "arrival"])
+                                     "leftHandTraffic": true, "bottomLine": "arrival", "cycleSeconds": 5,
+                                     "nightMode": "auto", "callAlert": true])
+        garage.onSelect = { [weak self] in self?.link.use(pod: $0) }
+        link.onPodChanged = { [weak self] in self?.garage.setPod($0) }
         link.onReady = { [weak self] in
             self?.splashShown = false
             self?.sendClock()
@@ -37,12 +43,19 @@ final class PodDriver: ObservableObject {
     }
 
     var isNight: Bool {
-        guard let p = nav.position else { return false }
-        return Sun.isNight(at: p, date: Date())
+        switch defaults.string(forKey: "nightMode") {
+        case "day": return false
+        case "night": return true
+        default: return nav.position.map { Sun.isNight(at: $0, date: Date()) } ?? false
+        }
     }
 
     func bottomLine(_ g: Guidance) -> PodProtocol.Bottom {
-        if defaults.string(forKey: "bottomLine") == "remaining" {
+        let mode = defaults.string(forKey: "bottomLine")
+        let showArrival = mode == "cycle"
+            ? PodProtocol.Bottom.showsArrival(at: Date(), every: defaults.integer(forKey: "cycleSeconds"))
+            : mode != "remaining"
+        if !showArrival {
             return .remaining(meters: g.remainingMeters, imperial: defaults.bool(forKey: "imperial"))
         }
         let t = Calendar.current.dateComponents([.hour, .minute], from: Date().addingTimeInterval(g.remainingSeconds))
@@ -58,6 +71,11 @@ final class PodDriver: ObservableObject {
         if let testIcon {
             link.send(PodProtocol.navigation(icon: testIcon, meters: 100, imperial: imperial, nextIcon: nil,
                                              nextMeters: nil, bottom: .blank, night: isNight))
+            return
+        }
+        // Once a call is answered, directions matter more than the call screen.
+        if defaults.bool(forKey: "callAlert"), calls.ringing || (calls.talking && nav.phase != .guiding) {
+            link.send(PodProtocol.call)
             return
         }
         switch nav.phase {
@@ -81,11 +99,12 @@ final class PodDriver: ObservableObject {
                 splashShown = true
                 link.send(PodProtocol.status(icon: PodIcon.routeStarted, night: isNight))
             } else if let g = nav.guidance {
-                let left = defaults.bool(forKey: "leftHandTraffic")
+                let left = defaults.bool(forKey: "leftHandTraffic"), exits = defaults.bool(forKey: "exitIcons")
                 link.send(PodProtocol.navigation(
-                    icon: g.maneuver.kind.icon(leftHandTraffic: left), meters: g.meters, imperial: imperial,
-                    nextIcon: g.next?.kind.icon(leftHandTraffic: left), nextMeters: g.nextMeters,
-                    bottom: bottomLine(g), night: isNight, hasExit: g.maneuver.exit != nil))
+                    icon: g.maneuver.icon(leftHandTraffic: left, exitIcons: exits), meters: g.meters, imperial: imperial,
+                    nextIcon: g.next?.icon(leftHandTraffic: left, exitIcons: exits), nextMeters: g.nextMeters,
+                    bottom: bottomLine(g), night: isNight, hasExit: g.maneuver.exit != nil,
+                    nextEarly: defaults.bool(forKey: "nextEarly")))
             }
         }
     }

@@ -19,6 +19,9 @@ enum PodIcon {
     static let depart = 0x3C
     static let ferry = 0x3E
     static let routeStarted = 0x45
+
+    /// Roundabout icon with the exit marked, seen on hardware by wazetripper. Drawn for right-hand traffic.
+    static func roundaboutExit(_ exit: Int) -> Int? { (1...9).contains(exit) ? 0x31 + exit : nil }
 }
 
 enum PodProtocol {
@@ -28,6 +31,8 @@ enum PodProtocol {
     static let pairNew = frame([0x21, 0x01])
     static let resume = frame([0x21, 0x00])
     static let ping = frame([0x03])
+    /// Phone-call overlay. The Pod shows it while it keeps arriving.
+    static let call = frame([0x40, 0x05])
 
     /// CRC-16/CCITT-FALSE.
     static func crc16(_ bytes: [UInt8]) -> UInt16 {
@@ -102,6 +107,11 @@ enum PodProtocol {
         case remaining(meters: Int, imperial: Bool)
         case blank
 
+        /// For the alternating bottom line: which half of the cycle `date` falls in.
+        static func showsArrival(at date: Date, every seconds: Int) -> Bool {
+            Int(date.timeIntervalSince1970) / max(seconds, 1) % 2 == 0
+        }
+
         var bytes: [UInt8] {
             switch self {
             case let .arrival(hour, minute, twelveHour):
@@ -129,12 +139,13 @@ enum PodProtocol {
     }
 
     static func navigation(icon: Int, meters: Int, imperial: Bool, nextIcon: Int?, nextMeters: Int?,
-                           bottom: Bottom, night: Bool, hasExit: Bool = false) -> [UInt8] {
+                           bottom: Bottom, night: Bool, hasExit: Bool = false,
+                           nextEarly: Bool = false) -> [UInt8] {
         let d = Distance(meters: meters, imperial: imperial)
         let level = intensity(meters: meters, icon: icon)
         let next = nextMeters.map { Distance(meters: $0, imperial: imperial) }
-        // The Pod only gets the "then" arrow when the current turn is close.
-        let showNext = nextIcon != nil && level < 5
+        // The Pod normally gets the "then" arrow within 100 m of the turn; `nextEarly` makes that 500 m.
+        let showNext = nextIcon != nil && (level < 5 || nextEarly && level == 5)
         var p: [UInt8] = [0x10, 0x11, UInt8(icon & 0xFF), d.high, d.low, UInt8(d.unit),
                           UInt8(level << 4 | (night ? 1 : 0))]
         p.append(showNext ? UInt8(nextIcon! & 0xFF) : 0xFF)

@@ -7,13 +7,28 @@ struct RETripperApp: App {
 
     var body: some Scene {
         WindowGroup {
-            DashboardView(driver: driver, nav: driver.nav, link: driver.link)
+            DashboardView(driver: driver, nav: driver.nav, link: driver.link, garage: driver.garage)
                 .preferredColorScheme(.dark)
                 .onAppear {
                     UIApplication.shared.isIdleTimerDisabled = true
                     driver.nav.startLocation()
+                    #if DEBUG
+                    if UserDefaults.standard.bool(forKey: "demo") { return demo() } // for CI screenshots
+                    #endif
                     driver.link.connect()
                 }
         }
     }
+
+    #if DEBUG
+    /// Waits for a position, then simulates a ride in Thane.
+    private func demo() {
+        guard driver.nav.position != nil else {
+            Task { try? await Task.sleep(for: .seconds(1)); demo() }
+            return
+        }
+        driver.nav.go(to: .init(name: "Demo", detail: "", point: GeoPoint(lat: 19.1860, lon: 72.9756)))
+        Task { try? await Task.sleep(for: .seconds(10)); driver.nav.toggleSimulation() }
+    }
+    #endif
 }

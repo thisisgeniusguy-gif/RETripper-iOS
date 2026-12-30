@@ -31,6 +31,8 @@ final class Navigator: NSObject, ObservableObject {
     @Published private(set) var route: TrackedRoute?
     @Published private(set) var guidance: Guidance?
     @Published private(set) var rerouting = false
+    /// The current ride, or the last one until a new route starts.
+    @Published private(set) var ride: RideStats?
     @Published private(set) var position: GeoPoint?
     @Published private(set) var course = 0.0
     @Published private(set) var speed = 0.0 // m/s
@@ -162,6 +164,7 @@ final class Navigator: NSObject, ObservableObject {
             self.tracker = RouteTracker(route: route)
             self.simulated = 0
             self.spoken = []
+            if self.phase == .routing { self.ride = RideStats(start: Date()) } // not on a reroute
             self.phase = .guiding
             // Keeps GPS and the Pod link alive with the phone locked in a pocket.
             if !self.simulating { self.manager.allowsBackgroundLocationUpdates = true }
@@ -177,6 +180,7 @@ final class Navigator: NSObject, ObservableObject {
     }
 
     func stop() {
+        ride?.finish(at: Date())
         routeRequest += 1
         phase = .idle
         route = nil
@@ -202,6 +206,7 @@ final class Navigator: NSObject, ObservableObject {
             calculate()
         case .arrived:
             say("You have arrived")
+            ride?.finish(at: Date())
             guidance = nil
             simulating = false
             phase = .arrived
@@ -271,6 +276,7 @@ extension Navigator: CLLocationManagerDelegate {
         speed = max(l.speed, 0)
         let moving = l.speed > 2 && l.course >= 0
         if moving { course = l.course }
+        if phase == .guiding, l.horizontalAccuracy <= 50 { ride?.add(l.coordinate.geo, speed: speed, at: l.timestamp) }
         follow(l.coordinate.geo, accuracy: l.horizontalAccuracy, course: moving ? l.course : nil)
     }
 

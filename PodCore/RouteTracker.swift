@@ -32,6 +32,11 @@ struct Maneuver {
     let exit: Int?
     let instruction: String
     let along: Double // metres from the route start
+
+    func icon(leftHandTraffic: Bool, exitIcons: Bool) -> Int {
+        if exitIcons, kind == .roundabout, let icon = exit.flatMap(PodIcon.roundaboutExit) { return icon }
+        return kind.icon(leftHandTraffic: leftHandTraffic)
+    }
 }
 
 /// A route flattened to one line, with every maneuver placed on it.

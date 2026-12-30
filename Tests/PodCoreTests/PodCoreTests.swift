@@ -47,6 +47,75 @@ final class PodCoreTests: XCTestCase {
         XCTAssertEqual(PodProtocol.Distance(meters: 16093, imperial: true).value, 100)
     }
 
+    func testCallFrame() {
+        XCTAssertEqual(Array(PodProtocol.call.prefix(3)), [0x40, 0x05, 0])
+        XCTAssertEqual(PodProtocol.call.count, 20)
+    }
+
+    func testNextTurnEarly() {
+        func next(_ meters: Int, early: Bool) -> UInt8 {
+            PodProtocol.navigation(icon: PodIcon.left, meters: meters, imperial: false, nextIcon: PodIcon.right,
+                                   nextMeters: 80, bottom: .blank, night: false, nextEarly: early)[7]
+        }
+        XCTAssertEqual(next(300, early: false), 0xFF)
+        XCTAssertEqual(next(300, early: true), 0x15)
+        XCTAssertEqual(next(900, early: true), 0xFF)
+        XCTAssertEqual(next(90, early: false), 0x15)
+    }
+
+    func testRoundaboutExitIcons() {
+        func icon(_ kind: TurnKind, _ exit: Int?, _ on: Bool) -> Int {
+            Maneuver(kind: kind, exit: exit, instruction: "", along: 0).icon(leftHandTraffic: true, exitIcons: on)
+        }
+        XCTAssertEqual(icon(.roundabout, 1, true), 0x32)
+        XCTAssertEqual(icon(.roundabout, 9, true), 0x3A)
+        XCTAssertEqual(icon(.roundabout, 10, true), 0x0A)
+        XCTAssertEqual(icon(.roundabout, nil, true), 0x0A)
+        XCTAssertEqual(icon(.roundabout, 2, false), 0x0A)
+        XCTAssertEqual(icon(.left, 2, true), 0x14)
+    }
+
+    func testAlternatingBottomLine() {
+        let shown = [0, 4, 5, 9, 10].map {
+            PodProtocol.Bottom.showsArrival(at: Date(timeIntervalSince1970: $0), every: 5)
+        }
+        XCTAssertEqual(shown, [true, true, false, false, true])
+        _ = PodProtocol.Bottom.showsArrival(at: Date(), every: 0) // must not divide by zero
+    }
+
+    // MARK: Ride
+
+    func testRideStats() {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        var ride = RideStats(start: t0)
+        // About 11.1 m north every second for 100 s.
+        for i in 0...100 {
+            ride.add(GeoPoint(lat: 19.2 + Double(i) * 0.0001, lon: 72.97), speed: 11.1, at: t0 + Double(i))
+        }
+        XCTAssertEqual(ride.meters, 1113, accuracy: 2)
+        ride.add(GeoPoint(lat: 19.21001, lon: 72.97), speed: 0, at: t0 + 101) // drift while parked
+        ride.add(GeoPoint(lat: 19.5, lon: 72.97), speed: 11, at: t0 + 102) // GPS jump
+        XCTAssertEqual(ride.meters, 1113, accuracy: 2)
+        XCTAssertEqual(ride.topSpeed, 11.1)
+        ride.finish(at: t0 + 200)
+        ride.add(GeoPoint(lat: 19.5001, lon: 72.97), speed: 30, at: t0 + 201)
+        XCTAssertEqual(ride.topSpeed, 11.1)
+        XCTAssertEqual(ride.seconds(at: t0 + 999), 200)
+        XCTAssertEqual(ride.averageSpeed(at: t0 + 999), 5.57, accuracy: 0.02)
+        XCTAssertEqual(ride.litres(kmpl: 36.5), 0.0305, accuracy: 0.0002)
+        XCTAssertEqual(RideFormat.time(3725), "1:02:05")
+        XCTAssertEqual(RideFormat.speed(10, imperial: false), "36 km/h")
+    }
+
+    func testBikes() throws {
+        var bike = Bike(name: "Red", model: .classic350, podID: UUID())
+        XCTAssertEqual(bike.kmpl, 37.7)
+        XCTAssertEqual(try JSONDecoder().decode(Bike.self, from: JSONEncoder().encode(bike)), bike)
+        bike.model = .custom
+        bike.customKmpl = 0
+        XCTAssertEqual(bike.kmpl, 1)
+    }
+
     // MARK: Instructions
 
     func testInstructions() {
