@@ -40,5 +40,5 @@ jobs:
           OK=0
           xcodebuild test -project RETripper.xcodeproj -scheme RETripper -derivedDataPath dd \
             -destination "id=$ID" > log.txt 2>&1 || OK=1
-          grep -E "error:|Test Case .*(passed|failed)|Executed" log.txt || tail -30 log.txt
+          grep -E "^COLOURS|error:|Test Case .*(passed|failed)|Executed" log.txt || tail -30 log.txt
           exit $OK

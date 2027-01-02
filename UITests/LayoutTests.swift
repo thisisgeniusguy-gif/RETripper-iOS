@@ -137,4 +137,73 @@ final class LayoutTests: XCTestCase {
         tap("Clock")
         XCTAssertTrue(app.buttons["Clock"].isSelected)
     }
+
+    // MARK: Colours
+
+    /// Icons must be green. Blue means one fell back to the iOS default colour.
+    private func checkNoBlue(_ page: String, file: StaticString = #filePath, line: UInt = #line) {
+        sleep(1)
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return XCTFail("no screenshot", file: file, line: line) }
+        let w = image.width / 2, h = image.height / 2
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        var blue = 0, green = 0
+        for y in (h / 8)..<h { // the top strip can show the map behind the sheet
+            for x in 0..<w {
+                let i = (y * w + x) * 4
+                let r = Int(pixels[i]), g = Int(pixels[i + 1]), b = Int(pixels[i + 2])
+                if b > 150, b > g + 50, b > r + 90 { blue += 1 }
+                if g > 150, g > b + 50, g > r + 90 { green += 1 }
+            }
+        }
+        print("COLOURS \(page): blue \(blue), green \(green)")
+        XCTAssertLessThan(blue, 10, "\(page) has blue in it", file: file, line: line)
+        XCTAssertGreaterThan(green, 50, "\(page) has no green", file: file, line: line)
+    }
+
+    private func tapRow(_ name: String) {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "\(name) is missing")
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        row.tap()
+    }
+
+    func testSettingsIconsStayGreen() {
+        launch("-screen", "settings")
+        XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 20))
+        checkNoBlue("Settings")
+        for page in ["Pod display", "Bikes", "Advanced"] {
+            tapRow(page)
+            checkNoBlue(page)
+            let back = app.buttons["Back to settings"]
+            if back.exists { back.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
+            checkNoBlue("Settings after \(page)")
+        }
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        checkNoBlue("Settings after leaving the app")
+        turnSideways()
+        checkNoBlue("Settings sideways")
+        turnUpright()
+        checkNoBlue("Settings upright again")
+        for _ in 0..<2 where !app.buttons["Close"].isHittable { app.swipeDown() }
+        tap("Close")
+        tap("Settings")
+        checkNoBlue("Settings opened again")
+    }
+
+    func testTripIconsStayGreen() {
+        launch("-sampleTrips", "YES", "-screen", "trips")
+        XCTAssertTrue(app.staticTexts["3 rides in all"].waitForExistence(timeout: 20))
+        checkNoBlue("Trips")
+        tapRow("Fort Aguada")
+        tap("Export GPX")
+        XCTAssertTrue(app.buttons["Share file"].waitForExistence(timeout: 10))
+        checkNoBlue("Export")
+    }
 }
