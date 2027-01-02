@@ -41,9 +41,25 @@ final class LayoutTests: XCTestCase {
         sleep(1)
     }
 
+    private func turnUpright() {
+        XCUIDevice.shared.orientation = .portrait
+        let window = app.windows.firstMatch
+        let tall = NSPredicate { _, _ in window.frame.width < window.frame.height }
+        wait(for: [XCTNSPredicateExpectation(predicate: tall, object: nil)], timeout: 10)
+        sleep(1)
+    }
+
+    /// The same words are on the button that opened the question, so pick the one in front.
+    private func confirm(_ name: String) {
+        sleep(1)
+        let button = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(button, "no \(name) to confirm")
+        button?.tap()
+    }
+
     private func tap(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[name].firstMatch
-        guard button.waitForExistence(timeout: 20) else { return XCTFail("\(name) is missing", file: file, line: line) }
+        guard button.waitForExistence(timeout: 20) else { return XCTFail("\(name) is missing, found \(app.buttons.allElementsBoundByIndex.map(\.label))", file: file, line: line) }
         for _ in 0..<4 where !button.isHittable { app.swipeUp() }
         button.tap()
     }
@@ -79,8 +95,7 @@ final class LayoutTests: XCTestCase {
         check(["Back to trip", "Start", "Pause"])
         turnSideways()
         check(["Back to trip"])
-        XCUIDevice.shared.orientation = .portrait
-        sleep(1)
+        turnUpright()
         tap("Back to trip")
         tap("Export GPX")
         XCTAssertTrue(app.buttons["Share file"].waitForExistence(timeout: 10))
@@ -88,7 +103,7 @@ final class LayoutTests: XCTestCase {
         tap("Back to trips")
         trip.tap()
         tap("Delete trip")
-        app.buttons.matching(NSPredicate(format: "label == 'Delete trip'")).allElementsBoundByIndex.last?.tap()
+        confirm("Delete trip")
         XCTAssertTrue(app.staticTexts["2 rides in all"].waitForExistence(timeout: 10))
     }
 
@@ -109,7 +124,7 @@ final class LayoutTests: XCTestCase {
         check(["Ride My bike", "Black Hunter, riding now", "Edit Black Hunter"])
         tap("Edit Black Hunter")
         tap("Delete bike")
-        app.buttons.matching(NSPredicate(format: "label == 'Delete bike'")).allElementsBoundByIndex.last?.tap()
+        confirm("Delete bike")
         check(["My bike, riding now"])
         XCTAssertFalse(app.buttons["Edit Black Hunter"].exists)
     }
