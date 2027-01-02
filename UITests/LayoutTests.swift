@@ -167,8 +167,11 @@ final class LayoutTests: XCTestCase {
 
     private func tapRow(_ name: String) {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 20), "\(name) is missing")
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        _ = row.waitForExistence(timeout: 5)
+        // Lists only create rows near the screen, and the bottom edge belongs to the Home gesture.
+        let bottom = app.windows.firstMatch.frame.maxY - 60
+        for _ in 0..<5 where !row.exists || !row.isHittable || row.frame.maxY > bottom { app.swipeUp() }
+        XCTAssertTrue(row.exists, "\(name) is missing")
         row.tap()
     }
 
@@ -182,6 +185,19 @@ final class LayoutTests: XCTestCase {
             let back = app.buttons["Back to settings"]
             if back.exists { back.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
             checkNoBlue("Settings after \(page)")
+        }
+        for _ in 0..<3 { app.swipeDown(velocity: .slow) }
+        if !app.buttons["Connect"].exists, !app.buttons["Disconnect"].exists { tap("Settings") }
+        for name in ["Voice directions", "Avoid tolls"] {
+            let toggle = app.switches[name].firstMatch
+            guard toggle.exists, toggle.isHittable else { continue }
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+            checkNoBlue("Settings after changing \(name)")
+        }
+        let pod = app.buttons["Connect"]
+        if pod.exists, pod.isHittable {
+            pod.tap()
+            checkNoBlue("Settings after the Pod state changed")
         }
         XCUIDevice.shared.press(.home)
         sleep(2)
