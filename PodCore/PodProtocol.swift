@@ -20,8 +20,10 @@ enum PodIcon {
     static let ferry = 0x3E
     static let routeStarted = 0x45
 
-    /// Roundabout icon with the exit marked, seen on hardware by wazetripper. Drawn for right-hand traffic.
-    static func roundaboutExit(_ exit: Int) -> Int? { (1...9).contains(exit) ? 0x31 + exit : nil }
+    /// Roundabout icon with the exit number. OpenTripper photographed 0x0B...0x13 on a Hunter 350.
+    static func roundaboutExit(_ exit: Int, leftHandTraffic: Bool) -> Int? {
+        (1...9).contains(exit) ? (leftHandTraffic ? 0x0A : 0x31) + exit : nil
+    }
 }
 
 enum PodProtocol {

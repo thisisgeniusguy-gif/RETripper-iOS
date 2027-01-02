@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import Combine
 import Foundation
-import SwiftUI
 
 /// The saved bikes. There is always at least one, and each remembers its own Pod.
 final class Garage: ObservableObject {
-    @Published private(set) var bikes: [Bike] { didSet { save() } }
-    @Published private(set) var activeID: UUID { didSet { save() } }
+    @Published private(set) var bikes: [Bike] { didSet { store() } }
+    @Published private(set) var activeID: UUID { didSet { store() } }
 
     /// Called with the chosen bike's Pod when the rider switches bikes.
     var onSelect: ((UUID?) -> Void)?
@@ -28,7 +28,15 @@ final class Garage: ObservableObject {
         onSelect?(active.podID)
     }
 
-    func add() { bikes.append(Bike(name: "Bike \(bikes.count + 1)")) }
+    /// Adds the bike, or updates its name and model. The Pod is left alone, since it can change meanwhile.
+    func save(_ bike: Bike) {
+        guard let i = bikes.firstIndex(where: { $0.id == bike.id }) else { return bikes.append(bike) }
+        var changed = bikes[i]
+        changed.name = bike.name
+        changed.model = bike.model
+        changed.customKmpl = bike.customKmpl
+        bikes[i] = changed
+    }
 
     func remove(_ id: UUID) {
         guard bikes.count > 1 else { return }
@@ -41,14 +49,7 @@ final class Garage: ObservableObject {
         bikes[i].podID = pod
     }
 
-    func binding(for bike: Bike) -> Binding<Bike> {
-        Binding(get: { self.bikes.first { $0.id == bike.id } ?? bike },
-                set: { new in
-                    if let i = self.bikes.firstIndex(where: { $0.id == bike.id }) { self.bikes[i] = new }
-                })
-    }
-
-    private func save() {
+    private func store() {
         UserDefaults.standard.set(try? JSONEncoder().encode(bikes), forKey: "bikes")
         UserDefaults.standard.set(activeID.uuidString, forKey: "activeBike")
     }

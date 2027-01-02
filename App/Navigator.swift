@@ -44,6 +44,12 @@ final class Navigator: NSObject, ObservableObject {
     @Published private(set) var rerouting = false
     /// The current ride, or the last one until a new route starts.
     @Published private(set) var ride: RideStats?
+    /// The trip being recorded, if any.
+    @Published private(set) var recordingID: UUID?
+    /// True once the bike has moved, because GPS gives no direction before that.
+    @Published private(set) var hasCourse = false
+    /// Called every minute while riding and once at the end, so a crash can't lose a whole ride.
+    var onTrip: ((UUID, String, RideStats, [TripPoint]) -> Void)?
     @Published private(set) var alert: Alert?
     @Published private(set) var position: GeoPoint?
     @Published private(set) var course = 0.0
@@ -61,6 +67,8 @@ final class Navigator: NSObject, ObservableObject {
     private var lastReroute = Date.distantPast
     private var routeRequest = 0
     private var offRoute = false
+    private var recorder: TripRecorder?
+    private var lastTripSave = Date()
     private var alertStart = Date.distantPast
     private var detouring = false
 
@@ -203,7 +211,7 @@ final class Navigator: NSObject, ObservableObject {
             self.tracker = RouteTracker(route: route)
             self.simulated = 0
             self.spoken = []
-            if self.phase == .routing { self.ride = RideStats(start: Date()) } // not on a reroute
+            if self.phase == .routing { self.startRide() } // not on a reroute
             self.phase = .guiding
             // Keeps GPS and the Pod link alive with the phone locked in a pocket.
             if !self.simulating { self.manager.allowsBackgroundLocationUpdates = true }
@@ -221,8 +229,29 @@ final class Navigator: NSObject, ObservableObject {
         return RouteStep(instruction: s.instructions, points: coords.map(\.geo))
     }
 
-    func stop() {
+    private func startRide() {
+        ride = RideStats(start: Date())
+        recorder = TripRecorder()
+        recordingID = recorder?.id
+        lastTripSave = Date()
+    }
+
+    private func finishRide() {
+        guard recorder != nil else { return }
         ride?.finish(at: Date())
+        saveTrip()
+        recorder = nil
+        recordingID = nil
+    }
+
+    private func saveTrip() {
+        guard let ride, let recorder else { return }
+        lastTripSave = Date()
+        onTrip?(recorder.id, destination?.name ?? "Ride", ride, recorder.points)
+    }
+
+    func stop() {
+        finishRide()
         routeRequest += 1
         phase = .idle
         route = nil
@@ -266,7 +295,7 @@ final class Navigator: NSObject, ObservableObject {
             calculate()
         case .arrived:
             say("You have arrived")
-            ride?.finish(at: Date())
+            finishRide()
             guidance = nil
             alert = nil
             simulating = false
@@ -357,10 +386,35 @@ extension Navigator: CLLocationManagerDelegate {
         position = l.coordinate.geo
         speed = max(l.speed, 0)
         let moving = l.speed > 2 && l.course >= 0
-        if moving { course = l.course }
-        if phase == .guiding, l.horizontalAccuracy <= 50 { ride?.add(l.coordinate.geo, speed: speed, at: l.timestamp) }
+        if moving {
+            course = l.course
+            hasCourse = true
+        }
+        if phase == .guiding, l.horizontalAccuracy <= 50 {
+            ride?.add(l.coordinate.geo, speed: speed, at: l.timestamp)
+            recorder?.add(TripPoint(time: l.timestamp, lat: l.coordinate.latitude, lon: l.coordinate.longitude,
+                                    altitude: l.verticalAccuracy > 0 ? l.altitude : nil, speed: speed))
+            if Date().timeIntervalSince(lastTripSave) > 60 { saveTrip() }
+        }
         follow(l.coordinate.geo, accuracy: l.horizontalAccuracy, course: moving ? l.course : nil)
     }
 
     func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
 }
+
+#if DEBUG
+extension Navigator {
+    /// A fixed route that needs no GPS or network, for the layout tests.
+    func startFakeRoute() {
+        let a = GeoPoint(lat: 19.20, lon: 72.97), b = GeoPoint(lat: 19.204, lon: 72.97), c = GeoPoint(lat: 19.204, lon: 72.99)
+        route = TrackedRoute(steps: [
+            RouteStep(instruction: "At the roundabout, take the second exit onto Swami Vivekananda Long Name Road", points: [a, b]),
+            RouteStep(instruction: "Arrive at the destination", points: [b, c])], duration: 900)
+        tracker = route.map(RouteTracker.init)
+        destination = Place(name: "Test", detail: "", point: c)
+        position = a
+        phase = .guiding
+        follow(a, accuracy: 5, course: nil)
+    }
+}
+#endif

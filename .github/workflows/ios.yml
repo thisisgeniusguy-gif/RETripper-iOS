@@ -22,3 +22,27 @@ jobs:
         with:
           name: RETripper-unsigned
           path: RETripper-unsigned.ipa
+
+  layout:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing -project RETripper.xcodeproj -scheme RETripper -derivedDataPath dd \
+            -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO | grep -E 'error:|warning: var|BUILD|TEST' 
+      - name: Check every screen size
+        run: |
+          RT=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable)] | last | .identifier')
+          FAILED=0
+          for NAME in "iPhone SE (3rd generation)" "iPhone 13 mini" "iPhone 16" "iPhone 16 Pro Max"; do
+            echo "=== $NAME"
+            ID=$(xcrun simctl create "test $NAME" "$NAME" "$RT")
+            xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" > /dev/null
+            xcodebuild test-without-building -project RETripper.xcodeproj -scheme RETripper -derivedDataPath dd \
+              -destination "id=$ID" > log.txt 2>&1 || FAILED=1
+            grep -E "error:|Test Case .*(passed|failed)|Executed" log.txt || tail -20 log.txt
+            xcrun simctl shutdown "$ID"
+          done
+          exit $FAILED

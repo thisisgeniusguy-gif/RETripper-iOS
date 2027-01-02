@@ -67,8 +67,8 @@ final class PodCoreTests: XCTestCase {
         func icon(_ kind: TurnKind, _ exit: Int?, _ on: Bool) -> Int {
             Maneuver(kind: kind, exit: exit, instruction: "", along: 0).icon(leftHandTraffic: true, exitIcons: on)
         }
-        XCTAssertEqual(icon(.roundabout, 1, true), 0x32)
-        XCTAssertEqual(icon(.roundabout, 9, true), 0x3A)
+        XCTAssertEqual(icon(.roundabout, 1, true), 0x0B)
+        XCTAssertEqual(icon(.roundabout, 9, true), 0x13)
         XCTAssertEqual(icon(.roundabout, 10, true), 0x0A)
         XCTAssertEqual(icon(.roundabout, nil, true), 0x0A)
         XCTAssertEqual(icon(.roundabout, 2, false), 0x0A)
@@ -311,5 +311,102 @@ final class PodCoreTests: XCTestCase {
         XCTAssertNil(MapLink.coordinates(in: "Panjim, Goa"))
         XCTAssertTrue(MapLink.isGoogle(URL(string: "https://maps.app.goo.gl/abc")!))
         XCTAssertFalse(MapLink.isGoogle(URL(string: "https://google.com.evil.in/maps")!))
+    }
+
+    // MARK: Trips
+
+    /// 1 km north at 10 m/s, one fix a second.
+    func makePoints() -> [TripPoint] {
+        (0...100).map { i in
+            TripPoint(time: Date(timeIntervalSince1970: 1_798_800_000 + Double(i)), lat: 19.2 + Double(i) * 10 / 111_320,
+                      lon: 72.97, altitude: 12, speed: i == 50 ? 20 : 10)
+        }
+    }
+
+    func testCompassMatchesRealPackets() {
+        // Captured from a Pod by wazetripper.
+        XCTAssertEqual(PodProtocol.compass(.se, night: true).suffix(6), [0x70, 0, 0, 0, 0xCE, 0xD1])
+        XCTAssertEqual(PodProtocol.compass(.n, night: true).suffix(6), [0x10, 0, 0, 0, 0x97, 0x03])
+        XCTAssertEqual(PodProtocol.compass(.n, night: false).suffix(2), [0x94, 0x76])
+    }
+
+    func testCompassDirections() {
+        XCTAssertEqual(CompassPoint.from(course: 141, previous: nil), .se)
+        XCTAssertEqual(CompassPoint.from(course: 350, previous: nil), .n)
+        XCTAssertEqual(CompassPoint.from(course: 30, previous: .n), .n)
+        XCTAssertEqual(CompassPoint.from(course: 30, previous: nil), .ne)
+        XCTAssertEqual(CompassPoint.from(course: 335, previous: .n), .n)
+        XCTAssertEqual(CompassPoint.from(course: 90, previous: .n), .e)
+    }
+
+    func testExitIconsFollowTrafficSide() {
+        XCTAssertEqual(PodIcon.roundaboutExit(1, leftHandTraffic: true), 0x0B)
+        XCTAssertEqual(PodIcon.roundaboutExit(9, leftHandTraffic: true), 0x13)
+        XCTAssertEqual(PodIcon.roundaboutExit(1, leftHandTraffic: false), 0x32)
+        XCTAssertNil(PodIcon.roundaboutExit(10, leftHandTraffic: true))
+    }
+
+    func testRecorderSkipsNoise() {
+        var r = TripRecorder()
+        for p in makePoints() { r.add(p) }
+        let moving = r.points.count
+        XCTAssertGreaterThan(moving, 90)
+        var still = r.points.last!
+        for _ in 0..<30 { still.time += 1; r.add(still) }
+        XCTAssertEqual(r.points.count, moving + 3)
+        r.add(TripPoint(time: still.time + 1, lat: 20, lon: 72.97, altitude: nil, speed: 10)) // jump
+        XCTAssertEqual(r.points.count, moving + 3)
+    }
+
+    func testReplay() {
+        let r = Replay(points: makePoints())!
+        XCTAssertEqual(r.duration, 100)
+        XCTAssertEqual(r.meters, 1000, accuracy: 2)
+        let m = r.moment(at: 25.5)
+        XCTAssertEqual(m.meters, 255, accuracy: 1)
+        XCTAssertEqual(m.course, 0, accuracy: 0.1)
+        XCTAssertEqual(r.moment(at: 50).speed, 20, accuracy: 0.01)
+        XCTAssertEqual(r.moment(at: -5).meters, 0)
+        XCTAssertEqual(r.moment(at: 999).meters, r.meters)
+        XCTAssertEqual(r.speeds(count: 11)[5], 20, accuracy: 0.01)
+        XCTAssertNil(Replay(points: []))
+    }
+
+    func testGPXHidesEnds() {
+        let kept = GPX.hidingEnds(makePoints(), meters: 200)
+        XCTAssertGreaterThan(kept.first!.geo.distance(to: makePoints().first!.geo), 200)
+        XCTAssertGreaterThan(kept.last!.geo.distance(to: makePoints().last!.geo), 200)
+        XCTAssertEqual(kept.count, 59, accuracy: 2)
+        XCTAssertTrue(GPX.hidingEnds(Array(makePoints().prefix(20)), meters: 200).isEmpty)
+    }
+
+    func testGPXFile() {
+        let text = GPX.file(name: "A & B <x>", points: makePoints())
+        XCTAssertTrue(text.contains("<name>A &amp; B &lt;x&gt;</name>"))
+        XCTAssertEqual(text.components(separatedBy: "<trkpt ").count - 1, 101)
+        XCTAssertTrue(text.contains("lat=\"19.200000\" lon=\"72.970000\"><ele>12.0</ele><time>2027-01-01T"))
+        XCTAssertNotNil(text.data(using: .utf8))
+        XCTAssertEqual(GPX.fileName("Fort/Aguada: 1", date: makePoints()[0].time, timeZone: TimeZone(identifier: "Asia/Kolkata")!),
+                       "Fort Aguada 1 2027-01-01.gpx")
+        XCTAssertTrue(GPX.fileName("///", date: Date()).hasPrefix("Ride "))
+    }
+
+    func testMonthsAndSketch() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        func trip(_ iso: String, _ m: Double) -> Trip {
+            let d = ISO8601DateFormatter().date(from: iso)!
+            return Trip(id: UUID(), name: "T", start: d, end: d + 60, meters: m, topSpeed: 1, bikeName: "B", kmpl: 36,
+                        sketch: Trip.sketch(of: makePoints()))
+        }
+        let all = [trip("2026-12-27T10:00:00Z", 24300), trip("2027-01-01T10:00:00Z", 18600), trip("2026-12-30T10:00:00Z", 11200)]
+        let months = TripMonth.group(all, calendar: utc)
+        XCTAssertEqual(months.map(\.trips.count), [1, 2])
+        XCTAssertEqual(months[1].meters, 35500)
+        XCTAssertEqual(months[1].trips[0].meters, 11200)
+        XCTAssertEqual(all[0].sketch.count, 24)
+        XCTAssertTrue(all[0].sketch.allSatisfy { (0...1).contains($0[0]) && (0...1).contains($0[1]) })
+        XCTAssertEqual(all[0].sketch.first![1], 1, accuracy: 0.001) // starts at the bottom, rides north
+        XCTAssertEqual(try JSONDecoder().decode(Trip.self, from: JSONEncoder().encode(all[0])), all[0])
     }
 }

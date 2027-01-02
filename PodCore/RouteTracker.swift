@@ -34,7 +34,8 @@ struct Maneuver {
     let along: Double // metres from the route start
 
     func icon(leftHandTraffic: Bool, exitIcons: Bool) -> Int {
-        if exitIcons, kind == .roundabout, let icon = exit.flatMap(PodIcon.roundaboutExit) { return icon }
+        if exitIcons, kind == .roundabout, let exit,
+           let icon = PodIcon.roundaboutExit(exit, leftHandTraffic: leftHandTraffic) { return icon }
         return kind.icon(leftHandTraffic: leftHandTraffic)
     }
 }

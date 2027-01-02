@@ -137,17 +137,13 @@ struct PinView: View {
 
 struct SettingsView: View {
     @ObservedObject var driver: PodDriver
+    @ObservedObject var garage: Garage
     @ObservedObject var nav: Navigator
     @ObservedObject var link: PodLink
 
     @AppStorage("voice") private var voice = true
     @AppStorage("avoidHighways") private var avoidHighways = true
     @AppStorage("avoidTolls") private var avoidTolls = false
-    @AppStorage("bottomLine") private var bottomLine = "arrival"
-    @AppStorage("cycleSeconds") private var cycleSeconds = 5
-    @AppStorage("nightMode") private var nightMode = "auto"
-    @AppStorage("callAlert") private var callAlert = true
-    @AppStorage("curves") private var curves = true
     @AppStorage("mapColours") private var mapColours = "auto"
     @AppStorage("mapKind") private var mapKind = "road"
 
@@ -157,22 +153,15 @@ struct SettingsView: View {
                 SheetHeader(title: "Settings").padding(20)
                 Form {
                     Section { pod }.listRowBackground(link.state == .connected ? Theme.podCard : Theme.card)
-                    Section("On the Pod") {
-                        Picker(selection: $bottomLine) {
-                            Text("Arrival").tag("arrival")
-                            Text("Distance left").tag("remaining")
-                            Text("Alternate").tag("cycle")
-                        } label: { Label("Bottom line", systemImage: "clock") }
-                        if bottomLine == "cycle" {
-                            Stepper("Change every \(cycleSeconds) s", value: $cycleSeconds, in: 2...30)
+                    Section {
+                        NavigationLink { PodDisplayView() } label: { Label("Pod display", systemImage: "circle.circle") }
+                        NavigationLink { BikesView(garage: garage) } label: {
+                            HStack {
+                                Label("Bikes", systemImage: "bicycle")
+                                Spacer()
+                                Text(garage.active.name).foregroundStyle(Theme.dim).lineLimit(1)
+                            }
                         }
-                        Picker(selection: $nightMode) {
-                            Text("Auto").tag("auto")
-                            Text("Day").tag("day")
-                            Text("Night").tag("night")
-                        } label: { Label("Brightness", systemImage: "moon") }
-                        Toggle(isOn: $callAlert) { Label("Incoming calls", systemImage: "phone") }
-                        Toggle(isOn: $curves) { Label("Bends in the road", systemImage: "road.lanes") }
                     }
                     .listRowBackground(Theme.card)
                     Section("Route") {
@@ -194,7 +183,6 @@ struct SettingsView: View {
                     }
                     .listRowBackground(Theme.card)
                     Section("More") {
-                        NavigationLink { BikesView(garage: driver.garage) } label: { Label("Bikes", systemImage: "bicycle") }
                         NavigationLink { AdvancedView(driver: driver, nav: nav, link: link) } label: {
                             Label("Advanced", systemImage: "wrench.and.screwdriver")
                         }
@@ -241,6 +229,82 @@ struct SettingsView: View {
     }
 }
 
+struct PodDisplayView: View {
+    @AppStorage("podIdle") private var podIdle = "compass"
+    @AppStorage("exitIcons") private var exitIcons = true
+    @AppStorage("curves") private var curves = true
+    @AppStorage("callAlert") private var callAlert = true
+    @AppStorage("bottomLine") private var bottomLine = "arrival"
+    @AppStorage("cycleSeconds") private var cycleSeconds = 5
+    @AppStorage("nightMode") private var nightMode = "auto"
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                RoundButton(icon: "chevron.left", name: "Back to settings", size: 48, fill: Theme.key) { dismiss() }
+                Text("Pod display").font(.system(size: 30, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+            Form {
+                Section {
+                    HStack(spacing: 12) {
+                        choice("compass", "Compass", "location.north.circle")
+                        choice("clock", "Clock", "clock")
+                    }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                } header: {
+                    Text("When there's no route")
+                } footer: {
+                    Text("The compass starts once you move, and shows while this app is open. The Pod may reconnect when it goes back to the clock.")
+                }
+                .listRowBackground(Color.clear)
+                Section("While riding") {
+                    Toggle(isOn: $exitIcons) { Label("Roundabout exit numbers", systemImage: "arrow.triangle.2.circlepath") }
+                    Toggle(isOn: $curves) { Label("Bends in the road", systemImage: "road.lanes") }
+                    Toggle(isOn: $callAlert) { Label("Incoming calls", systemImage: "phone") }
+                    Picker(selection: $bottomLine) {
+                        Text("Arrival").tag("arrival")
+                        Text("Distance left").tag("remaining")
+                        Text("Alternate").tag("cycle")
+                    } label: { Label("Bottom line", systemImage: "clock") }
+                    if bottomLine == "cycle" {
+                        Stepper("Change every \(cycleSeconds) s", value: $cycleSeconds, in: 2...30)
+                    }
+                    Picker(selection: $nightMode) {
+                        Text("Auto").tag("auto")
+                        Text("Day").tag("day")
+                        Text("Night").tag("night")
+                    } label: { Label("Brightness", systemImage: "moon") }
+                }
+                .listRowBackground(Theme.card)
+            }
+            .scrollContentBackground(.hidden)
+        }
+        .background(Theme.panel)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func choice(_ value: String, _ name: String, _ icon: String) -> some View {
+        Button { podIdle = value } label: {
+            VStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 52, weight: .light)).foregroundStyle(podIdle == value ? Theme.go : Theme.dim)
+                Label(name, systemImage: podIdle == value ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .padding(.vertical, 18)
+            .frame(maxWidth: .infinity)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))
+            .overlay { RoundedRectangle(cornerRadius: 22).stroke(podIdle == value ? Theme.go : Theme.key, lineWidth: 2) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(podIdle == value ? .isSelected : [])
+    }
+}
+
 /// Rarely needed options and the tools for testing while parked.
 struct AdvancedView: View {
     @ObservedObject var driver: PodDriver
@@ -250,7 +314,6 @@ struct AdvancedView: View {
     @AppStorage("imperial") private var imperial = false
     @AppStorage("twelveHour") private var twelveHour = true
     @AppStorage("leftHandTraffic") private var leftHandTraffic = true
-    @AppStorage("exitIcons") private var exitIcons = false
     @AppStorage("nextEarly") private var nextEarly = false
 
     var body: some View {
@@ -277,13 +340,8 @@ struct AdvancedView: View {
                 Toggle("Miles", isOn: $imperial)
             }
             .listRowBackground(Theme.card)
-            Section {
-                Toggle("Roundabout exit icons", isOn: $exitIcons)
+            Section("Experimental") {
                 Toggle("Show the following turn earlier", isOn: $nextEarly)
-            } header: {
-                Text("Experimental")
-            } footer: {
-                Text("Check icons 0x32 to 0x3A with the test icon first. They may be drawn for driving on the right.")
             }
             .listRowBackground(Theme.card)
             Section("Pod messages") {

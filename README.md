@@ -3,16 +3,19 @@
 An unofficial iPhone app for the Royal Enfield **Tripper Pod**: a full map on the phone and turn arrows on the Pod.
 It is an iOS version of [RE_tripper](https://github.com/gabrieland2-ops/RE_tripper), based on Cruizer by neo.
 
-**Status:** versions 1.0 and 1.1 build in Xcode, and 1.0 was confirmed on a real Pod. Version 1.3 has passed the
-logic tests but has not been checked on a Pod yet.
+**Status:** 1.0 and 1.3 were confirmed on a Hunter 350 Pod. What's new in 1.4 passes its automated tests, but the
+compass and roundabout numbers have not been checked on a Pod with this app yet.
 
 ## Features
 
 - Full-screen map with large turn directions, speed and arrival time, upright or sideways.
 - Wrong-turn and wrong-way warnings on the phone, by voice and as Pod icons.
 - Bends in the road on the Pod, as well as junctions.
-- Ride stats: time, distance, average and top speed, and a fuel estimate for the chosen bike.
-- Several bikes, each with its own Pod. Recent destinations, kept on the phone.
+- Trips: every ride with a route is saved on the iPhone, with a map, stats, replay and GPX export. Exports hide the first
+  and last 200 m unless you turn that off.
+- Compass on the Pod when there's no route, and exit numbers at roundabouts.
+- Add, rename and delete bikes, each with its own Pod. Recent destinations, kept on the phone.
+- Layouts for every iPhone that runs iOS 17, upright and sideways. CI checks four sizes, from iPhone SE to Pro Max.
 - Pod bottom line: arrival time, distance left, or alternating. Day or night screen, automatic or fixed.
 - Incoming calls on the Pod. Once you answer, directions come back.
 - Road or satellite map, with day and night colours.

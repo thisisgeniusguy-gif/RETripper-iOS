@@ -52,6 +52,12 @@ enum RideFormat {
         return String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
     }
 
+    /// "41 min" or "1 h 5 min".
+    static func short(_ seconds: Double) -> String {
+        let m = Int((seconds / 60).rounded())
+        return m < 60 ? "\(m) min" : "\(m / 60) h \(m % 60) min"
+    }
+
     /// Gallons and mpg are US units, as in Cruizer.
     static func fuel(_ litres: Double, imperial: Bool) -> String {
         imperial ? String(format: "%.2f gal", litres * 0.264172) : String(format: "%.2f L", litres)

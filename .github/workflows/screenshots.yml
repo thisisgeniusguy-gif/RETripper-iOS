@@ -27,12 +27,11 @@ jobs:
             sleep "$2"
             xcrun simctl io "$ID" screenshot "shots/$1.png"
           }
-          shot search 20 -screen search
-          shot home 15 -screen none
+          shot home 15 -screen none -sampleTrips YES
+          shot trips 10 -screen trips -sampleTrips YES
           shot settings 10 -screen settings
-          shot ride 10 -screen ride
-          shot riding 40
-          shot wrong-turn 24 -wrongTurn YES
+          shot riding 15 -fakeRoute YES
+          shot wrong-turn 60 -wrongTurn YES
           xcrun simctl spawn "$ID" launchctl list | grep "$APP"
       - uses: actions/upload-artifact@v4
         with:

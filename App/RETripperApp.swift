@@ -5,12 +5,25 @@ import SwiftUI
 struct RETripperApp: App {
     @StateObject private var driver = PodDriver()
 
+    #if DEBUG
+    init() {
+        if UserDefaults.standard.bool(forKey: "resetData"), let id = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: id)
+        }
+    }
+    #endif
+
     var body: some Scene {
         WindowGroup {
-            DashboardView(driver: driver, nav: driver.nav, link: driver.link, garage: driver.garage)
+            DashboardView(driver: driver, nav: driver.nav, link: driver.link, trips: driver.trips)
                 .preferredColorScheme(.dark)
                 .onAppear {
                     UIApplication.shared.isIdleTimerDisabled = true
+                    #if DEBUG
+                    if UserDefaults.standard.bool(forKey: "sampleTrips") { driver.trips.addSamples() }
+                    if UserDefaults.standard.bool(forKey: "fakeRoute") { return driver.nav.startFakeRoute() }
+                    if UserDefaults.standard.bool(forKey: "offline") { return } // no GPS or Bluetooth prompts
+                    #endif
                     driver.nav.startLocation()
                     #if DEBUG
                     if UserDefaults.standard.bool(forKey: "demo") { return demo() } // for CI screenshots

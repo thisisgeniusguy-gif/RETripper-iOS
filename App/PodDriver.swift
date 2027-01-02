@@ -2,6 +2,7 @@
 // Counterpart of the 1 Hz loop in PodService.kt.
 import Combine
 import Foundation
+import UIKit
 
 /// Turns navigation state into Pod frames once a second. The steady stream also feeds the Pod's watchdog.
 final class PodDriver: ObservableObject {
@@ -13,10 +14,13 @@ final class PodDriver: ObservableObject {
     /// Icon code being tried from the Settings screen, if any.
     @Published var testIcon: Int?
 
+    let trips = TripStore()
+    /// Direction on the Pod's compass, or nil when it shows something else.
+    @Published private(set) var compass: CompassPoint?
+    private var arrivalTicks = 0
     private var timer: Timer?
     private var idleTicks = 0
     private var splashShown = false
-    private var arrivalShown = false
 
     private var defaults: UserDefaults { .standard }
 
@@ -24,7 +28,9 @@ final class PodDriver: ObservableObject {
         garage = Garage(pairedPod: link.savedID)
         defaults.register(defaults: ["voice": true, "avoidHighways": true, "twelveHour": true,
                                      "leftHandTraffic": true, "bottomLine": "arrival", "cycleSeconds": 5,
-                                     "nightMode": "auto", "callAlert": true, "curves": true])
+                                     "nightMode": "auto", "callAlert": true, "curves": true, "exitIcons": true,
+                                     "podIdle": "compass"])
+        nav.onTrip = { [weak self] id, name, ride, points in self?.saveTrip(id, name, ride, points) }
         garage.onSelect = { [weak self] in self?.link.use(pod: $0) }
         link.onPodChanged = { [weak self] in self?.garage.setPod($0) }
         link.onReady = { [weak self] in
@@ -34,6 +40,12 @@ final class PodDriver: ObservableObject {
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+    }
+
+    private func saveTrip(_ id: UUID, _ name: String, _ ride: RideStats, _ points: [TripPoint]) {
+        let bike = garage.active
+        trips.save(Trip(id: id, name: name, start: ride.start, end: ride.end ?? Date(), meters: ride.meters, topSpeed: ride.topSpeed,
+                        bikeName: bike.name, kmpl: bike.kmpl, sketch: Trip.sketch(of: points)), points: points)
     }
 
     func sendClock() {
@@ -67,7 +79,10 @@ final class PodDriver: ObservableObject {
 
     private func tick() {
         nav.tick()
-        guard link.state == .connected else { return }
+        guard link.state == .connected else {
+            if compass != nil { compass = nil }
+            return
+        }
         guard !link.awaitingPin else { return ping() }
         let imperial = defaults.bool(forKey: "imperial")
 
@@ -84,18 +99,19 @@ final class PodDriver: ObservableObject {
         switch nav.phase {
         case .idle:
             splashShown = false
-            arrivalShown = false
-            ping()
+            arrivalTicks = 0
+            idleScreen()
         case .routing:
             link.send(PodProtocol.status(icon: PodIcon.routeStarted, night: isNight))
         case .arrived:
             splashShown = false
-            guard !arrivalShown else { return ping() }
-            arrivalShown = true
+            arrivalTicks += 1
+            guard arrivalTicks <= 5 else { return idleScreen() }
             link.send(PodProtocol.navigation(icon: PodIcon.destination, meters: 0, imperial: imperial, nextIcon: nil,
                                              nextMeters: nil, bottom: .blank, night: isNight))
         case .guiding:
-            arrivalShown = false
+            arrivalTicks = 0
+            if compass != nil { compass = nil }
             if nav.alert == .wrongTurn || nav.rerouting {
                 link.send(PodProtocol.status(icon: PodIcon.reroute, night: isNight))
             } else if nav.alert == .wrongWay {
@@ -124,7 +140,18 @@ final class PodDriver: ObservableObject {
         }
     }
 
+    /// The Pod's own clock appears when no screen is sent, so "clock" only needs a ping.
+    private func idleScreen() {
+        // In the background iOS pauses this timer, and the Pod drops the link if a compass stops updating.
+        guard defaults.string(forKey: "podIdle") == "compass", nav.hasCourse,
+              UIApplication.shared.applicationState != .background else { return ping() }
+        let direction = CompassPoint.from(course: nav.course, previous: compass)
+        if compass != direction { compass = direction }
+        link.send(PodProtocol.compass(direction, night: isNight))
+    }
+
     private func ping() {
+        if compass != nil { compass = nil }
         idleTicks += 1
         if idleTicks % 3 == 0 { link.send(PodProtocol.ping) }
     }

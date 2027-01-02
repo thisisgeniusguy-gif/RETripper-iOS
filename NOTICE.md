@@ -7,3 +7,6 @@
   (commit 07263ca), GPL-3.0-or-later.
 - [wazetripper](https://github.com/jnsdias/wazetripper) is credited by Cruizer for early hardware observations.
 - No Royal Enfield code or assets are included.
+- The Pod's compass screen was documented and tested by wazetripper (Apache-2.0). The left-hand-traffic roundabout
+  numbers were photographed on a Hunter 350 by [OpenTripper](https://github.com/spandan-kumar/OpenTripper). Only the
+  protocol facts were used, not their code.
