@@ -40,7 +40,7 @@ struct TripsView: View {
                             }
                         }
                     }
-                    Label("Saved only on this iPhone", systemImage: "lock")
+                    IconLabel("Saved only on this iPhone", "lock")
                         .font(.system(size: 15))
                         .foregroundStyle(Theme.soft)
                         .frame(maxWidth: .infinity)
@@ -176,7 +176,7 @@ struct TripView: View {
                     cell(RideFormat.speed(trip.averageSpeed, imperial: imperial), "Average speed")
                     cell(RideFormat.speed(trip.topSpeed, imperial: imperial), "Top speed")
                 }
-                Label("\(trip.bikeName), about \(RideFormat.fuel(trip.litres, imperial: imperial)) of fuel", systemImage: "fuelpump")
+                IconLabel("\(trip.bikeName), about \(RideFormat.fuel(trip.litres, imperial: imperial)) of fuel", "fuelpump")
                     .font(.system(size: 16))
                     .foregroundStyle(Theme.soft)
                 NavigationLink { ReplayView(name: trip.name, points: points) } label: {
@@ -184,7 +184,7 @@ struct TripView: View {
                 }
                 .buttonStyle(WideButtonStyle())
                 .disabled(Replay(points: points) == nil)
-                Button { exporting = true } label: { Label("Export GPX", systemImage: "square.and.arrow.up") }
+                Button { exporting = true } label: { IconLabel("Export GPX", "square.and.arrow.up") }
                     .buttonStyle(WideButtonStyle(fill: Theme.key, text: .white))
                     .disabled(points.count < 2)
             }
@@ -310,7 +310,7 @@ struct ReplayView: View {
                 .stroke(Theme.go, lineWidth: 7)
             Annotation("", coordinate: now.point.coordinate) {
                 Image(systemName: "location.north.fill")
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.go)
                     .frame(width: 40, height: 40)
                     .background(Theme.panel, in: Circle())
                     .overlay { Circle().stroke(.white, lineWidth: 3) }

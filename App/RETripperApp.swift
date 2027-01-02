@@ -17,6 +17,7 @@ struct RETripperApp: App {
         WindowGroup {
             DashboardView(driver: driver, nav: driver.nav, link: driver.link, trips: driver.trips)
                 .preferredColorScheme(.dark)
+                .tint(Theme.go)
                 .onAppear {
                     UIApplication.shared.isIdleTimerDisabled = true
                     #if DEBUG

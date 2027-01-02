@@ -36,7 +36,7 @@ struct BikesView: View {
                 HStack(spacing: 14) {
                     Image(systemName: active ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 26))
-                        .foregroundStyle(active ? Theme.go : Theme.dim)
+                        .foregroundStyle(Theme.go)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(bike.name).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
                         Text(bike.model.rawValue + ", " + RideFormat.economy(bike.kmpl, imperial: imperial))
@@ -54,7 +54,7 @@ struct BikesView: View {
             Button { editing = bike } label: {
                 Image(systemName: "pencil")
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Theme.soft)
+                    .foregroundStyle(Theme.go)
                     .frame(width: 60, height: 60)
                     .contentShape(Rectangle())
             }

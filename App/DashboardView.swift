@@ -77,7 +77,7 @@ struct DashboardView: View {
                 Annotation("", coordinate: p.coordinate) {
                     Image(systemName: "location.north.fill")
                         .font(.system(size: m.f(26)))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.go)
                         .frame(width: 56, height: 56)
                         .background(Theme.panel, in: Circle())
                         .overlay { Circle().stroke(.white, lineWidth: 4) }
@@ -211,7 +211,7 @@ struct DashboardView: View {
                 .font(.system(size: m.f(30), weight: .bold))
                 .accessibilityAddTraits(.isHeader)
             Button { sheet = .search } label: {
-                Label("Search or paste a map link", systemImage: "magnifyingglass")
+                Label { Text("Search or paste a map link") } icon: { Image(systemName: "magnifyingglass").foregroundStyle(Theme.podKey) }
                     .font(.system(size: m.f(18), weight: .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -242,7 +242,7 @@ struct DashboardView: View {
                     .minimumScaleFactor(0.7)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.dim)
+            Image(systemName: "chevron.right").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.go)
         }
         .padding(.horizontal, 18)
         .frame(minHeight: m.f(68))
@@ -281,8 +281,8 @@ struct DashboardView: View {
                         }
                         .accessibilityElement(children: .combine)
                     } else {
-                        Label(nav.phase == .arrived ? "You have arrived" : "Finding a route",
-                              systemImage: nav.phase == .arrived ? "flag.checkered" : "arrow.triangle.2.circlepath")
+                        IconLabel(nav.phase == .arrived ? "You have arrived" : "Finding a route",
+                                  nav.phase == .arrived ? "flag.checkered" : "arrow.triangle.2.circlepath")
                             .font(.system(size: m.f(26), weight: .bold))
                     }
                     notices
@@ -290,7 +290,7 @@ struct DashboardView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
                 if let g = nav.guidance, !nav.rerouting, let next = g.next, let meters = g.nextMeters {
-                    Label(thenText(next, meters), systemImage: next.kind.symbol)
+                    IconLabel(thenText(next, meters), next.kind.symbol)
                         .font(.system(size: m.f(16), weight: .medium))
                         .foregroundStyle(Theme.soft)
                         .lineLimit(1)
@@ -490,7 +490,7 @@ struct PlaceRow: View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(Theme.soft)
+                .foregroundStyle(Theme.go)
                 .frame(width: 44, height: 44)
                 .background(Theme.key, in: Circle())
             VStack(alignment: .leading, spacing: 2) {

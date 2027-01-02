@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-/// Colours and shared pieces. Green means on route or connected; amber is only for warnings.
+/// Colours and shared pieces. Icons are green; amber is only for warnings and red for deleting.
 enum Theme {
     static let panel = Color(red: 0.055, green: 0.067, blue: 0.075)
     static let card = Color(red: 0.098, green: 0.118, blue: 0.133)
@@ -27,11 +27,26 @@ struct RoundButton: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.go)
                 .frame(width: size, height: size)
                 .background(fill, in: Circle())
         }
         .accessibilityLabel(name)
+    }
+}
+
+/// Text with a green icon. The colour is set on the icon itself, because lists can ignore the page's tint and use blue.
+struct IconLabel: View {
+    let title: String
+    let icon: String
+
+    init(_ title: String, _ icon: String) {
+        self.title = title
+        self.icon = icon
+    }
+
+    var body: some View {
+        Label { Text(title) } icon: { Image(systemName: icon).foregroundStyle(Theme.go) }
     }
 }
 

@@ -11,7 +11,7 @@ struct SearchView: View {
         VStack(alignment: .leading, spacing: 16) {
             SheetHeader(title: "Where to?")
             HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").font(.system(size: 20, weight: .bold))
+                Image(systemName: "magnifyingglass").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.podKey)
                 TextField("", text: $text, prompt: Text("Place, address or map link").foregroundStyle(Theme.key))
                     .accessibilityLabel("Destination")
                     .autocorrectionDisabled()
@@ -19,7 +19,7 @@ struct SearchView: View {
                     .focused($typing)
                     .onSubmit { nav.search(text) }
                 if !text.isEmpty {
-                    Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44) }
+                    Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.podKey).frame(width: 44, height: 44) }
                         .accessibilityLabel("Clear")
                 }
             }
@@ -154,10 +154,10 @@ struct SettingsView: View {
                 Form {
                     Section { pod }.listRowBackground(link.state == .connected ? Theme.podCard : Theme.card)
                     Section {
-                        NavigationLink { PodDisplayView() } label: { Label("Pod display", systemImage: "circle.circle") }
+                        NavigationLink { PodDisplayView() } label: { IconLabel("Pod display", "circle.circle") }
                         NavigationLink { BikesView(garage: garage) } label: {
                             HStack {
-                                Label("Bikes", systemImage: "bicycle")
+                                IconLabel("Bikes", "bicycle")
                                 Spacer()
                                 Text(garage.active.name).foregroundStyle(Theme.dim).lineLimit(1)
                             }
@@ -165,26 +165,26 @@ struct SettingsView: View {
                     }
                     .listRowBackground(Theme.card)
                     Section("Route") {
-                        Toggle(isOn: $voice) { Label("Voice directions", systemImage: "speaker.wave.2") }
-                        Toggle(isOn: $avoidHighways) { Label("Avoid highways", systemImage: "map") }
-                        Toggle(isOn: $avoidTolls) { Label("Avoid tolls", systemImage: "indianrupeesign.circle") }
+                        Toggle(isOn: $voice) { IconLabel("Voice directions", "speaker.wave.2") }
+                        Toggle(isOn: $avoidHighways) { IconLabel("Avoid highways", "map") }
+                        Toggle(isOn: $avoidTolls) { IconLabel("Avoid tolls", "indianrupeesign.circle") }
                     }
                     .listRowBackground(Theme.card)
                     Section("Phone map") {
                         Picker(selection: $mapKind) {
                             Text("Road").tag("road")
                             Text("Satellite").tag("satellite")
-                        } label: { Label("Style", systemImage: "square.3.layers.3d") }
+                        } label: { IconLabel("Style", "square.3.layers.3d") }
                         Picker(selection: $mapColours) {
                             Text("Auto").tag("auto")
                             Text("Day").tag("day")
                             Text("Night").tag("night")
-                        } label: { Label("Colours", systemImage: "circle.lefthalf.filled") }
+                        } label: { IconLabel("Colours", "circle.lefthalf.filled") }
                     }
                     .listRowBackground(Theme.card)
                     Section("More") {
                         NavigationLink { AdvancedView(driver: driver, nav: nav, link: link) } label: {
-                            Label("Advanced", systemImage: "wrench.and.screwdriver")
+                            IconLabel("Advanced", "wrench.and.screwdriver")
                         }
                     }
                     .listRowBackground(Theme.card)
@@ -261,14 +261,14 @@ struct PodDisplayView: View {
                 }
                 .listRowBackground(Color.clear)
                 Section("While riding") {
-                    Toggle(isOn: $exitIcons) { Label("Roundabout exit numbers", systemImage: "arrow.triangle.2.circlepath") }
-                    Toggle(isOn: $curves) { Label("Bends in the road", systemImage: "road.lanes") }
-                    Toggle(isOn: $callAlert) { Label("Incoming calls", systemImage: "phone") }
+                    Toggle(isOn: $exitIcons) { IconLabel("Roundabout exit numbers", "arrow.triangle.2.circlepath") }
+                    Toggle(isOn: $curves) { IconLabel("Bends in the road", "road.lanes") }
+                    Toggle(isOn: $callAlert) { IconLabel("Incoming calls", "phone") }
                     Picker(selection: $bottomLine) {
                         Text("Arrival").tag("arrival")
                         Text("Distance left").tag("remaining")
                         Text("Alternate").tag("cycle")
-                    } label: { Label("Bottom line", systemImage: "clock") }
+                    } label: { IconLabel("Bottom line", "clock") }
                     if bottomLine == "cycle" {
                         Stepper("Change every \(cycleSeconds) s", value: $cycleSeconds, in: 2...30)
                     }
@@ -276,7 +276,7 @@ struct PodDisplayView: View {
                         Text("Auto").tag("auto")
                         Text("Day").tag("day")
                         Text("Night").tag("night")
-                    } label: { Label("Brightness", systemImage: "moon") }
+                    } label: { IconLabel("Brightness", "moon") }
                 }
                 .listRowBackground(Theme.card)
             }
@@ -289,8 +289,8 @@ struct PodDisplayView: View {
     private func choice(_ value: String, _ name: String, _ icon: String) -> some View {
         Button { podIdle = value } label: {
             VStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 52, weight: .light)).foregroundStyle(podIdle == value ? Theme.go : Theme.dim)
-                Label(name, systemImage: podIdle == value ? "checkmark.circle.fill" : "circle")
+                Image(systemName: icon).font(.system(size: 52, weight: .light)).foregroundStyle(Theme.go)
+                IconLabel(name, podIdle == value ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
             }
@@ -316,7 +316,24 @@ struct AdvancedView: View {
     @AppStorage("leftHandTraffic") private var leftHandTraffic = true
     @AppStorage("nextEarly") private var nextEarly = false
 
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                RoundButton(icon: "chevron.left", name: "Back to settings", size: 48, fill: Theme.key) { dismiss() }
+                Text("Advanced").font(.system(size: 30, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+            form
+        }
+        .background(Theme.panel)
+        .toolbar(.hidden, for: .navigationBar)
+        .onDisappear { driver.testIcon = nil }
+    }
+
+    private var form: some View {
         Form {
             Section {
                 Button(nav.simulating ? "Pause simulated ride" : "Simulate this ride") { nav.toggleSimulation() }
@@ -359,10 +376,6 @@ struct AdvancedView: View {
             .listRowBackground(Theme.card)
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.panel)
-        .navigationTitle("Advanced")
-        .toolbar(.visible, for: .navigationBar)
-        .onDisappear { driver.testIcon = nil }
     }
 
     private var version: String {
