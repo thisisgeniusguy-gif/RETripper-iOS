@@ -114,7 +114,7 @@ struct DashboardView: View {
             Spacer(minLength: 0)
             HStack {
                 Spacer()
-                mapButtons
+                mapButtons(wide: false)
             }
             .padding(12)
             Group {
@@ -157,7 +157,7 @@ struct DashboardView: View {
             Spacer(minLength: 12)
             VStack(alignment: .trailing) {
                 if nav.phase == .idle { homeBar.frame(maxWidth: 320) }
-                mapButtons
+                mapButtons(wide: true)
                 Spacer(minLength: 0)
                 if nav.phase != .idle {
                     HStack(spacing: 18) {
@@ -354,19 +354,42 @@ struct DashboardView: View {
 
     // MARK: Shared
 
-    private var mapButtons: some View {
-        VStack(spacing: 12) {
-            if nav.phase != .idle {
-                RoundButton(icon: voice ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                            name: voice ? "Mute voice" : "Turn voice on") {
-                    voice.toggle()
-                    if !voice { nav.silence() }
-                }
+    /// Upright: one column. Sideways: two columns, because there is less height.
+    @ViewBuilder private func mapButtons(wide: Bool) -> some View {
+        if nav.phase == .idle {
+            centreButton
+        } else if wide {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(spacing: 12) { menuButtons }
+                VStack(spacing: 12) { rideButtons }
             }
-            RoundButton(icon: following ? "location.fill" : "location", name: "Centre map on me") {
-                following = true
-                recenter()
+        } else {
+            VStack(spacing: 12) {
+                menuButtons
+                rideButtons
             }
+        }
+    }
+
+    /// Always visible while riding, so the menus never disappear.
+    @ViewBuilder private var menuButtons: some View {
+        RoundButton(icon: "slider.horizontal.3", name: "Settings") { sheet = .settings }
+        RoundButton(icon: "chart.bar.fill", name: "Ride stats") { sheet = .ride }
+    }
+
+    @ViewBuilder private var rideButtons: some View {
+        RoundButton(icon: voice ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                    name: voice ? "Mute voice" : "Turn voice on") {
+            voice.toggle()
+            if !voice { nav.silence() }
+        }
+        centreButton
+    }
+
+    private var centreButton: some View {
+        RoundButton(icon: following ? "location.fill" : "location", name: "Centre map on me") {
+            following = true
+            recenter()
         }
     }
 

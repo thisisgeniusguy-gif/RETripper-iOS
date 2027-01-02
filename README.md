@@ -47,7 +47,7 @@ With a free Apple ID the app stops opening after 7 days until you install it aga
 1. Force-quit the Royal Enfield app. The Pod accepts one phone at a time.
 2. Open this app, allow Bluetooth and Location, then turn the ignition on. The Pod is only findable for about 30 seconds.
 3. Type the 6-digit PIN from the Pod.
-4. Search for a place, start the route, then tap Pod > Advanced > Simulate this ride. Compare the Pod with the phone.
+4. Search for a place, start the route, then tap Settings > Advanced > Simulate this ride. Compare the Pod with the phone.
 5. If a turn icon looks wrong, try codes in Settings > Advanced > Send a test icon.
 
 If it connects but shows nothing, use Settings > Advanced > Forget this Pod, then Connect to pair again.
